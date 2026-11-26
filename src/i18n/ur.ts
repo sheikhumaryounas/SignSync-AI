@@ -15,8 +15,8 @@ export const ur: Record<StringKey, string> = {
   'welcome.taglineUr': 'Talk across sign language, speech and text',
   'welcome.pillSign': 'اشارے سے تحریر',
   'welcome.pillSpeech': 'آواز سے اشارہ',
-  'welcome.create': 'اکاؤنٹ بنائیں',
-  'welcome.signIn': 'سائن اِن',
+  'welcome.create': 'سائن اَپ',
+  'welcome.signIn': 'لاگ اِن',
 
   'login.title': 'خوش آمدید',
   'login.subtitle': 'اپنی ترتیبات اور ہسٹری کے لیے سائن اِن کریں۔',
@@ -24,7 +24,7 @@ export const ur: Record<StringKey, string> = {
   'login.forgotInfo': 'ای میل کے ذریعے پاس ورڈ ری سیٹ بیک اینڈ کے ساتھ آئے گا۔ تب تک اپنے ایڈمنسٹریٹر سے رابطہ کریں۔',
   'login.submit': 'سائن اِن',
   'login.footer': 'SignSync پر نئے ہیں؟',
-  'login.footerLink': 'اکاؤنٹ بنائیں',
+  'login.footerLink': 'سائن اَپ',
   'login.demo': 'ڈیمو اکاؤنٹس · صرف ڈیولپمنٹ کے لیے',
 
   'register.step': 'مرحلہ {n} از 2',
