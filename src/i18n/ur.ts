@@ -24,7 +24,7 @@ export const ur: Record<StringKey, string> = {
   'login.forgotInfo': 'ای میل کے ذریعے پاس ورڈ ری سیٹ بیک اینڈ کے ساتھ آئے گا۔ تب تک اپنے ایڈمنسٹریٹر سے رابطہ کریں۔',
   'login.submit': 'سائن اِن',
   'login.footer': 'SignSync پر نئے ہیں؟',
-  'login.footerLink': 'اکاؤنٹ بنائیں',
+  'login.footerLink': 'سائن اَپ',
   'login.demo': 'ڈیمو اکاؤنٹس · صرف ڈیولپمنٹ کے لیے',
 
   'register.step': 'مرحلہ {n} از 2',

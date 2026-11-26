@@ -22,7 +22,7 @@ export const en = {
   'login.forgotInfo': 'Password reset by email comes with the live backend. Until then, ask your administrator.',
   'login.submit': 'Sign in',
   'login.footer': 'New to SignSync?',
-  'login.footerLink': 'Create account',
+  'login.footerLink': 'Sign up',
   'login.demo': 'Demo accounts · development only',
 
   'register.step': 'Step {n} of 2',
