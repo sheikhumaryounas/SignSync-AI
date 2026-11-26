@@ -15,8 +15,8 @@ export const ur: Record<StringKey, string> = {
   'welcome.taglineUr': 'Talk across sign language, speech and text',
   'welcome.pillSign': 'اشارے سے تحریر',
   'welcome.pillSpeech': 'آواز سے اشارہ',
-  'welcome.create': 'اکاؤنٹ بنائیں',
-  'welcome.signIn': 'سائن اِن',
+  'welcome.create': 'سائن اَپ',
+  'welcome.signIn': 'لاگ اِن',
 
   'login.title': 'خوش آمدید',
   'login.subtitle': 'اپنی ترتیبات اور ہسٹری کے لیے سائن اِن کریں۔',

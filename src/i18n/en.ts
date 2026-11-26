@@ -13,8 +13,8 @@ export const en = {
   'welcome.taglineUr': 'اشاروں، آواز اور تحریر میں بات کریں',
   'welcome.pillSign': 'Sign to text',
   'welcome.pillSpeech': 'Speech to sign',
-  'welcome.create': 'Create account',
-  'welcome.signIn': 'Sign in',
+  'welcome.create': 'Sign up',
+  'welcome.signIn': 'Login',
 
   'login.title': 'Welcome back',
   'login.subtitle': 'Sign in to load your settings and history.',

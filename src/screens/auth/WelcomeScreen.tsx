@@ -19,8 +19,8 @@ export default function WelcomeScreen({ navigation }: Props) {
       edges={['top', 'bottom']}
       footer={
         <>
-          <Button title={t('welcome.create')} onPress={() => navigation.navigate('Register')} />
-          <Button title={t('welcome.signIn')} variant="ghost" onPress={() => navigation.navigate('Login')} />
+          <Button title={t('welcome.signIn')} onPress={() => navigation.navigate('Login')} />
+          <Button title={t('welcome.create')} variant="ghost" onPress={() => navigation.navigate('Register')} />
         </>
       }
     >
