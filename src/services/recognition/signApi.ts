@@ -18,6 +18,7 @@ export type SignErrorCode =
   | 'bad_video'
   | 'too_large'
   | 'server_down'
+  | 'server_starting'
   | 'unreachable'
   | 'timeout'
   | 'unknown';
@@ -134,18 +135,20 @@ async function request(path: string, init?: RequestInit, timeoutMs = TIMEOUT_MS)
   }
 }
 
-export type ServerStatus = 'online' | 'server_down' | 'unreachable';
+export type ServerStatus = 'online' | 'starting' | 'server_down' | 'unreachable';
 
 /**
- * Checked before the user records anything. server_down: the computer answered (through the Metro
- * proxy) but the Python server is not running there; unreachable: nothing answered at all.
+ * Checked before the user records anything. starting: Expo is starting the Python server (it does so
+ * by itself, see metro.config.js); server_down: the computer answered but the Python server is not
+ * running and could not be started; unreachable: nothing answered at all.
  */
 export async function signServerStatus(): Promise<ServerStatus> {
   try {
     const res = await request('/health', undefined, 8000);
     if (res.ok) return 'online';
     const body = await res.json().catch(() => null);
-    return body?.error?.code === 'server_down' ? 'server_down' : 'unreachable';
+    const code = body?.error?.code;
+    return code === 'server_starting' ? 'starting' : code === 'server_down' ? 'server_down' : 'unreachable';
   } catch (e) {
     if (!lastFailure) lastFailure = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
     return 'unreachable';
@@ -231,7 +234,7 @@ export async function recognizeSignVideo(uri: string): Promise<SignResult> {
   const { status, body } = await postForm('/recognize', form);
   if (status < 200 || status >= 300) {
     const code = body?.error?.code as SignErrorCode | undefined;
-    const known: SignErrorCode[] = ['no_hands', 'no_body', 'bad_video', 'too_large', 'server_down'];
+    const known: SignErrorCode[] = ['no_hands', 'no_body', 'bad_video', 'too_large', 'server_down', 'server_starting'];
     throw new SignApiError(code && known.includes(code) ? code : 'unknown', body?.error?.message ?? `HTTP ${status}`);
   }
 

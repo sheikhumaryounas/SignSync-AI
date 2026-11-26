@@ -53,6 +53,9 @@ export function SignRecorder({ onResult, paused = false, height = 300, onOpenSet
   const [error, setError] = useState<StringKey>();
   const [server, setServer] = useState<ServerStatus | null>(null);
   const offline = server === 'unreachable' || server === 'server_down';
+  const starting = server === 'starting';
+  // Re-runs the background check below even when the status comes back unchanged.
+  const [checks, setChecks] = useState(0);
 
   const clearTimers = () => {
     timers.current.forEach(clearTimeout);
@@ -88,6 +91,26 @@ export function SignRecorder({ onResult, paused = false, height = 300, onOpenSet
   // Checked on every visit, so a server address changed in Settings applies on return.
   useFocusEffect(checkServer);
 
+  // While the server is starting or unreachable, keep checking quietly so the screen connects by
+  // itself as soon as the server is up (no need to tap Check again).
+  useEffect(() => {
+    if (!focused || !server || server === 'online') return;
+    let cancelled = false;
+    const timer = setTimeout(
+      () =>
+        signServerStatus().then((s) => {
+          if (cancelled) return;
+          setServer(s);
+          setChecks((n) => n + 1);
+        }),
+      server === 'starting' ? 2000 : 5000
+    );
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [focused, server, checks]);
+
   // The camera unmounts while paused; it reports ready again when it comes back.
   useEffect(() => {
     if (paused) setReady(false);
@@ -105,6 +128,7 @@ export function SignRecorder({ onResult, paused = false, height = 300, onOpenSet
       onResult(result);
     } catch (e) {
       if (e instanceof SignApiError && e.code === 'server_down') setServer('server_down');
+      else if (e instanceof SignApiError && e.code === 'server_starting') setServer('starting');
       else if (e instanceof SignApiError && (e.code === 'unreachable' || e.code === 'timeout')) setServer('unreachable');
       setError(signErrorKey(e));
     } finally {
@@ -223,6 +247,7 @@ export function SignRecorder({ onResult, paused = false, height = 300, onOpenSet
         ) : null}
       </View>
 
+      {starting ? <Notice tone="info" message={t('signApi.server_starting')} /> : null}
       {offline ? (
         <View style={styles.gap}>
           <Notice
@@ -246,7 +271,7 @@ export function SignRecorder({ onResult, paused = false, height = 300, onOpenSet
           </View>
         </View>
       ) : null}
-      {error && !offline ? <Notice tone="error" message={t(error)} /> : null}
+      {error && !offline && !starting ? <Notice tone="error" message={t(error)} /> : null}
 
       {phase === 'countdown' || phase === 'recording' ? (
         <Button title={t('common.cancel')} variant="ghost" onPress={cancel} />
@@ -255,7 +280,7 @@ export function SignRecorder({ onResult, paused = false, height = 300, onOpenSet
           title={t('signApi.record')}
           variant="teal"
           loading={phase === 'processing'}
-          disabled={!ready || offline}
+          disabled={!ready || offline || starting}
           onPress={start}
         />
       )}

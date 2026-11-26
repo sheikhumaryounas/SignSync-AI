@@ -23,6 +23,15 @@ py -3.12 -m venv .venv
 
 ## Start the server
 
+You don't need to start it yourself. `npx expo start` in the app folder starts it from `server/.venv`
+(see `metro.config.js`). Loading the model takes about 10–15 seconds; meanwhile the app shows
+"server is starting" and connects by itself when it is ready. If the server stops, Expo starts it again,
+and it closes when you stop Expo. The Expo terminal prints `[sign-api]` lines about it, and everything
+the server prints goes to `.expo/sign-server.log`.
+
+If a server is already running on port 8000, Expo uses that one instead. To start it by hand, set
+`SIGNSYNC_AUTOSTART=0` before `npx expo start` and run:
+
 ```powershell
 cd server
 .venv\Scripts\python -m uvicorn main:app --host 0.0.0.0 --port 8000
@@ -35,7 +44,7 @@ Check it from the laptop at <http://localhost:8000/health>.
 
 ## Connecting the app
 
-Run the server and `npx expo start` on the **same laptop**. No IP address or firewall set-up is needed.
+Run `npx expo start` on the laptop that has `server/.venv`. No IP address or firewall set-up is needed.
 
 The app sends recognition requests to the Expo dev server it was loaded from, under `/sign-api`.
 `metro.config.js` in the app folder forwards them to this server on `127.0.0.1:8000`. If the phone
