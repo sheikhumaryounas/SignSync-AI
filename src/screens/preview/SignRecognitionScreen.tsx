@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { fonts, palette, radius, spacing, useDirection, themedStyles } from '../../theme';
@@ -23,6 +23,10 @@ export default function SignRecognitionScreen({ navigation }: Props) {
   const { notify } = useFeedback();
   const { t, lang } = useI18n();
   const { row } = useDirection();
+  // The camera takes about half the screen (was a fixed 300): the signer must fit head, shoulders and
+  // hands in it, and the Record button still shows below it on a normal phone.
+  const { height: windowHeight } = useWindowDimensions();
+  const cameraHeight = Math.round(Math.min(560, Math.max(320, windowHeight * 0.55)));
   const openedAt = useRef(Date.now());
   const [captured, setCaptured] = useState<SignGuess[]>([]);
   // The model's other top answers for the last sign, offered as one-tap corrections.
@@ -96,7 +100,7 @@ export default function SignRecognitionScreen({ navigation }: Props) {
       contentStyle={styles.content}
       header={<HeaderBar title={t('home.modeSign')} onBack={navigation.goBack} />}
     >
-      <SignRecorder onResult={onResult} paused={!!unclear} />
+      <SignRecorder onResult={onResult} paused={!!unclear} height={cameraHeight} />
       <AppText variant="caption" color={palette.ink2}>
         {t('rec.cameraNote')}
       </AppText>
