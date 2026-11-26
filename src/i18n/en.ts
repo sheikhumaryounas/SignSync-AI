@@ -138,8 +138,6 @@ export const en = {
   'prefs.profileDeleteTitle': 'Delete "{name}"?',
   'prefs.profileDeleteMsg': 'Your current settings stay as they are.',
   'prefs.save': 'Save changes',
-  'prefs.discard': 'Discard',
-  'prefs.saved': 'Settings saved and applied.',
   'prefs.saveFailed': 'Couldn\'t reach SignSync. Your changes are kept on this phone and will sync later.',
   'prefs.previewAudio': 'Audio feedback on',
   'prefs.previewVisual': 'Visual feedback on',

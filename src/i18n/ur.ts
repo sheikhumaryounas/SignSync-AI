@@ -140,8 +140,6 @@ export const ur: Record<StringKey, string> = {
   'prefs.profileDeleteTitle': '"{name}" حذف کریں؟',
   'prefs.profileDeleteMsg': 'آپ کی موجودہ ترتیبات ویسی ہی رہیں گی۔',
   'prefs.save': 'تبدیلیاں محفوظ کریں',
-  'prefs.discard': 'واپس لیں',
-  'prefs.saved': 'ترتیبات محفوظ اور لاگو ہو گئیں۔',
   'prefs.saveFailed': 'SignSync سے رابطہ نہیں ہو سکا۔ آپ کی تبدیلیاں اس فون پر محفوظ ہیں اور بعد میں سنک ہوں گی۔',
   'prefs.previewAudio': 'آواز فیڈبیک آن',
   'prefs.previewVisual': 'بصری فیڈبیک آن',

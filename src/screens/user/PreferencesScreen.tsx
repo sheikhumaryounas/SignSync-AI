@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Pressable, StyleSheet, View, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
@@ -45,50 +45,33 @@ export default function PreferencesScreen() {
   const { prefs, profiles, save, createProfile, deleteProfile, applyProfile, reload } = usePreferences();
   const { notify, preview } = useFeedback();
   const { isDark, setMode } = useThemeMode();
-  const [draft, setDraft] = useState<PreferenceSettings>(prefs);
-  // Dark mode is part of the draft: it only takes effect when the user taps Save.
-  const [darkDraft, setDarkDraft] = useState(isDark);
   const [blocked, setBlocked] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [naming, setNaming] = useState(false);
   const [profileName, setProfileName] = useState('');
   const [profileError, setProfileError] = useState<string>();
   const [toDelete, setToDelete] = useState<PreferenceProfile | null>(null);
 
-  const settingsDirty = !sameSettings(draft, prefs);
-  const themeDirty = darkDraft !== isDark;
-  const dirty = settingsDirty || themeDirty;
-
-  // Follow changes made elsewhere (initial load, applying a profile) while nothing is being edited.
-  useEffect(() => {
-    if (!settingsDirty) setDraft(prefs);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefs]);
+  // Every change applies and saves on the spot (no Save button). The context applies it first,
+  // so a failed sync only needs a warning: the change is kept on this phone and syncs later.
+  const update = async (next: PreferenceSettings) => {
+    const ok = await save(next);
+    if (!ok) notify({ tone: 'warning', message: t('prefs.saveFailed') });
+  };
 
   const setChannel = (key: ChannelKey, channel: FeedbackChannel, on: boolean) => {
-    const next = { ...draft, [key]: on };
+    const next = { ...prefs, [key]: on };
     // EUC3 business rule 1 / TC-ACC-03: the last channel can't be switched off.
     if (!hasFeedbackChannel(next)) {
       setBlocked(true);
       return;
     }
     setBlocked(false);
-    setDraft(next);
+    update(next);
     if (on) preview(channel, channel === 'audio' ? t('prefs.previewAudio') : t('prefs.previewVisual'));
-  };
-
-  const onSave = async () => {
-    setSaving(true);
-    const ok = settingsDirty ? await save(draft) : true;
-    setSaving(false);
-    // Applied last: switching theme repaints (remounts) the screens.
-    if (themeDirty) setMode(darkDraft ? 'dark' : 'light');
-    notify(ok ? { tone: 'success', message: t('prefs.saved') } : { tone: 'warning', message: t('prefs.saveFailed') });
   };
 
   const onApply = async (p: PreferenceProfile) => {
     setBlocked(false);
-    setDraft(p.settings);
     const ok = await applyProfile(p);
     notify(ok ? { tone: 'success', message: t('prefs.profileApplied', { name: p.name }) } : { tone: 'warning', message: t('prefs.saveFailed') });
   };
@@ -113,12 +96,6 @@ export default function PreferencesScreen() {
     <Screen
       edges={stacked ? ['top', 'bottom'] : ['top']}
       onRefresh={reload}
-      footer={
-        <View style={[styles.footer, dirRow]}>
-          {dirty ? <Button title={t('prefs.discard')} variant="ghost" onPress={() => { setDraft(prefs); setDarkDraft(isDark); setBlocked(false); }} style={styles.flex} /> : null}
-          <Button title={t('prefs.save')} onPress={onSave} disabled={!dirty} loading={saving} style={styles.flex} />
-        </View>
-      }
     >
       <View style={[styles.header, dirRow]}>
         {stacked ? <IconButton icon={back} onPress={navigation.goBack} accessibilityLabel={t('common.back')} /> : null}
@@ -131,8 +108,8 @@ export default function PreferencesScreen() {
         <AppText variant="label">{t('register.outputLanguage')}</AppText>
         <SegmentedControl<OutputLanguage>
           accessibilityLabel={t('register.outputLanguage')}
-          value={draft.outputLanguage}
-          onChange={(v) => setDraft({ ...draft, outputLanguage: v })}
+          value={prefs.outputLanguage}
+          onChange={(v) => update({ ...prefs, outputLanguage: v })}
           options={[
             { value: 'english', label: t('register.langEnglish') },
             { value: 'urdu', label: t('register.langUrdu'), urdu: true },
@@ -146,12 +123,12 @@ export default function PreferencesScreen() {
         <Card style={styles.list}>
           {channels.map((c, i) => (
             <View key={c.key} style={[styles.row, dirRow, i > 0 ? styles.divider : null]}>
-              <IconBadge icon={c.icon} size="sm" tone={draft[c.key] ? 'teal' : 'navy'} />
+              <IconBadge icon={c.icon} size="sm" tone={prefs[c.key] ? 'teal' : 'navy'} />
               <View style={styles.flex}>
                 <AppText variant="heading">{t(c.title)}</AppText>
                 <AppText variant="caption">{t(c.desc)}</AppText>
               </View>
-              <Toggle value={draft[c.key]} onValueChange={(on) => setChannel(c.key, c.channel, on)} accessibilityLabel={t(c.title)} />
+              <Toggle value={prefs[c.key]} onValueChange={(on) => setChannel(c.key, c.channel, on)} accessibilityLabel={t(c.title)} />
             </View>
           ))}
         </Card>
@@ -170,8 +147,8 @@ export default function PreferencesScreen() {
         <SegmentedControl<PreferenceSettings['fontSize']>
           size="sm"
           accessibilityLabel={t('prefs.textSize')}
-          value={draft.fontSize}
-          onChange={(v) => setDraft({ ...draft, fontSize: v })}
+          value={prefs.fontSize}
+          onChange={(v) => update({ ...prefs, fontSize: v })}
           options={[
             { value: 'small', label: t('prefs.small') },
             { value: 'normal', label: t('prefs.normal') },
@@ -184,12 +161,12 @@ export default function PreferencesScreen() {
         <AppText variant="label">{t('prefs.appearance')}</AppText>
         <Card style={styles.list}>
           <View style={[styles.row, dirRow]}>
-            <IconBadge icon={darkDraft ? 'moon' : 'moon-outline'} size="sm" tone={darkDraft ? 'teal' : 'navy'} />
+            <IconBadge icon={isDark ? 'moon' : 'moon-outline'} size="sm" tone={isDark ? 'teal' : 'navy'} />
             <View style={styles.flex}>
               <AppText variant="heading">{t('prefs.darkMode')}</AppText>
               <AppText variant="caption">{t('prefs.darkModeDesc')}</AppText>
             </View>
-            <Toggle value={darkDraft} onValueChange={setDarkDraft} accessibilityLabel={t('prefs.darkMode')} />
+            <Toggle value={isDark} onValueChange={(on) => setMode(on ? 'dark' : 'light')} accessibilityLabel={t('prefs.darkMode')} />
           </View>
         </Card>
       </View>
