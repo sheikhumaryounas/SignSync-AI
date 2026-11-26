@@ -361,7 +361,6 @@ export const en = {
   'phrase.food': 'Food and water',
 
   'rec.camera': 'Simulated camera',
-  'rec.cameraNote': 'Each recording is sent to the SignSync server for recognition and is deleted straight after.',
   'rec.paused': 'Paused',
   'rec.pause': 'Pause',
   'rec.resume': 'Resume',

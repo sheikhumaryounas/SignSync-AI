@@ -363,7 +363,6 @@ export const ur: Record<StringKey, string> = {
   'phrase.food': 'کھانا اور پانی',
 
   'rec.camera': 'فرضی کیمرا',
-  'rec.cameraNote': 'ہر ریکارڈنگ پہچان کے لیے SignSync سرور کو بھیجی جاتی ہے اور فوراً بعد حذف کر دی جاتی ہے۔',
   'rec.paused': 'رکا ہوا',
   'rec.pause': 'روکیں',
   'rec.resume': 'جاری رکھیں',

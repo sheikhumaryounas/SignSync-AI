@@ -101,9 +101,6 @@ export default function SignRecognitionScreen({ navigation }: Props) {
       header={<HeaderBar title={t('home.modeSign')} onBack={navigation.goBack} />}
     >
       <SignRecorder onResult={onResult} paused={!!unclear} height={cameraHeight} />
-      <AppText variant="caption" color={palette.ink2}>
-        {t('rec.cameraNote')}
-      </AppText>
 
       <Card style={styles.card}>
         <View style={[styles.between, row]}>
