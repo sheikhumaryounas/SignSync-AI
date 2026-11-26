@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { fonts, palette, radius, shadow, spacing, themedStyles } from '../../theme';
+import { palette, radius, shadow, spacing, themedStyles, weight } from '../../theme';
 import { AppText, Card, Chip, EmptyState, FadeIn, Input, Notice, SegmentedControl, Stagger, StatusPill, usePullRefresh } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
 import { apiErrorText, StringKey, useI18n } from '../../i18n';
@@ -151,6 +151,6 @@ const styles = themedStyles(() => ({
     height: 48,
     boxShadow: shadow.fab,
   },
-  fabText: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 18, color: palette.onTeal },
+  fabText: { ...weight.semibold, fontSize: 14, lineHeight: 18, color: palette.onTeal },
   flex: { flex: 1, minWidth: 0 },
 }));

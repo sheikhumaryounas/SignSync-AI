@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { fonts, palette, radius, useDirection } from '../../theme';
+import { palette, radius, useDirection, weight } from '../../theme';
 import { AppText } from './AppText';
 
 export type StatusTone = 'success' | 'warning' | 'muted' | 'info' | 'live' | 'error';
@@ -34,5 +34,5 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
   },
   dot: { width: 5, height: 5, borderRadius: 3 },
-  text: { fontFamily: fonts.semibold, fontSize: 12, lineHeight: 16 },
+  text: { ...weight.semibold, fontSize: 12, lineHeight: 16 },
 });

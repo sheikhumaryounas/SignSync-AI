@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, StyleSheet, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { CameraType, CameraView, useCameraPermissions } from 'expo-camera';
-import { fonts, palette, radius, spacing, useDirection, themedStyles } from '../../theme';
+import { palette, radius, spacing, useDirection, themedStyles, weight } from '../../theme';
 import { AppText, Button, IconButton, Notice } from '../ui';
 import { StringKey, useI18n } from '../../i18n';
 import { useAuth } from '../../context/AuthContext';
@@ -296,13 +296,13 @@ const styles = themedStyles(() => ({
   frame: { borderRadius: radius.lg, overflow: 'hidden', backgroundColor: palette.navy },
   center: { alignItems: 'center', justifyContent: 'center' },
   permission: { gap: spacing.md, padding: spacing.xl },
-  overlayTitle: { fontFamily: fonts.semibold, fontSize: 16, lineHeight: 22, color: palette.white },
-  overlayText: { fontFamily: fonts.regular, fontSize: 13.5, lineHeight: 20, color: palette.white, opacity: 0.85 },
+  overlayTitle: { ...weight.semibold, fontSize: 16, lineHeight: 22, color: palette.white },
+  overlayText: { ...weight.regular, fontSize: 13.5, lineHeight: 20, color: palette.white, opacity: 0.85 },
   top: { alignItems: 'center', justifyContent: 'space-between', padding: spacing.md },
   tag: { backgroundColor: palette.glass, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 4 },
   tagRecording: { backgroundColor: palette.error },
-  tagText: { fontFamily: fonts.medium, fontSize: 12.5, lineHeight: 18, color: palette.white },
-  count: { fontFamily: fonts.semibold, fontSize: 72, lineHeight: 84, color: palette.white },
+  tagText: { ...weight.medium, fontSize: 12.5, lineHeight: 18, color: palette.white },
+  count: { ...weight.semibold, fontSize: 72, lineHeight: 84, color: palette.white },
   dim: { backgroundColor: 'rgba(0,0,0,0.35)' },
   hint: {
     position: 'absolute',
@@ -314,5 +314,5 @@ const styles = themedStyles(() => ({
     paddingHorizontal: spacing.md,
     paddingVertical: 6,
   },
-  hintText: { fontFamily: fonts.medium, fontSize: 12.5, lineHeight: 18, color: palette.white },
+  hintText: { ...weight.medium, fontSize: 12.5, lineHeight: 18, color: palette.white },
 }));

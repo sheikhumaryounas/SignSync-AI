@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet } from 'react-native';
-import { fonts, palette, radius, spacing, themedStyles } from '../../theme';
+import { palette, radius, spacing, themedStyles, weight } from '../../theme';
 import { AppText } from './AppText';
 
 export type ChipTone = 'default' | 'teal' | 'dashed' | 'glass' | 'tealSolid';
@@ -56,7 +56,7 @@ const styles = themedStyles(() => ({
     justifyContent: 'center',
     alignSelf: 'flex-start',
   },
-  text: { fontFamily: fonts.medium },
+  text: { ...weight.medium },
   default: { backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.line },
   teal: { backgroundColor: palette.tealSoft },
   dashed: { borderWidth: 1, borderStyle: 'dashed', borderColor: palette.outline },

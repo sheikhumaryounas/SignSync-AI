@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { OutputLanguage, RootStackParamList } from '../../types';
-import { fonts, palette, radius, shadow, spacing, useDirection, themedStyles } from '../../theme';
+import { palette, radius, shadow, spacing, useDirection, themedStyles, weight } from '../../theme';
 import { AppText, Button, IconBadge, IconName, Input, Notice, Screen, SegmentedControl } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
 import { apiErrorText, StringKey, useI18n } from '../../i18n';
@@ -235,7 +235,7 @@ export default function RegisterScreen({ navigation }: Props) {
               <View style={styles.roleText}>
                 <AppText variant="heading">{t(r.title)}</AppText>
                 <AppText variant="caption">{t(r.who)}</AppText>
-                <AppText variant="caption" color={palette.tealInk} style={{ fontFamily: fonts.medium }}>
+                <AppText variant="caption" color={palette.tealInk} style={{ ...weight.medium }}>
                   {t(r.defaults)}
                 </AppText>
               </View>
@@ -281,7 +281,7 @@ const styles = themedStyles(() => ({
   content: { flexGrow: 1, gap: spacing.lg, paddingHorizontal: spacing.xl },
   title: { gap: spacing.xs },
   gapSm: { gap: spacing.sm },
-  link: { fontFamily: fonts.semibold },
+  link: { ...weight.semibold },
   footerRow: { justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap' },
   meter: { flexDirection: 'row', gap: spacing.xs },
   bar: { flex: 1, height: 4, borderRadius: 2 },

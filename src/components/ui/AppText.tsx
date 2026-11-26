@@ -27,7 +27,7 @@ function containsUrdu(children: React.ReactNode): boolean {
   return false;
 }
 
-// Lexend has no Urdu glyphs, so any Urdu string switches to Nastaliq with the taller line
+// The system Latin fonts have no Nastaliq, so any Urdu string switches to Nastaliq with the taller line
 // height that script needs. Callers pass translated strings and never pick fonts themselves.
 function urduStyle(variant: TextVariant, scale: number, align?: TextStyle['textAlign']): TextStyle {
   const base = StyleSheet.flatten(type[variant]);
@@ -64,8 +64,9 @@ export function AppText({ variant = 'body', color, align, style, children, ...re
         urdu,
         align ? { textAlign: align } : isRTL ? { textAlign: 'right' } : null,
         style,
-        // A caller's Latin fontFamily must never win over Nastaliq for Urdu text.
-        urdu ? { fontFamily: urdu.fontFamily } : null,
+        // A caller's Latin font must never win over Nastaliq for Urdu text. Nastaliq's weights are
+        // separate families, and a fontWeight on a bundled font makes Android fall back to Roboto.
+        urdu ? { fontFamily: urdu.fontFamily, fontWeight: 'normal' } : isUrduVariant ? { fontWeight: 'normal' } : null,
       ]}
     >
       {children}

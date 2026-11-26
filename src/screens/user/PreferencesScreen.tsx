@@ -1,21 +1,18 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, View, ViewStyle } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { palette, spacing, useDirection, themedStyles } from '../../theme';
 import {
   AppText,
   Button,
-  Card,
-  Chip,
   ConfirmDialog,
-  IconBadge,
   IconButton,
   IconName,
   Input,
-  Notice,
+  ListGroup,
+  ListRow,
   Screen,
-  SegmentedControl,
   Toggle,
 } from '../../components/ui';
 import { usePreferences } from '../../context/PreferencesContext';
@@ -28,10 +25,22 @@ import { useThemeMode } from '../../context/ThemeContext';
 
 type ChannelKey = 'visualFeedback' | 'audioFeedback' | 'hapticFeedback';
 
-const channels: { key: ChannelKey; channel: FeedbackChannel; icon: IconName; title: StringKey; desc: StringKey }[] = [
-  { key: 'visualFeedback', channel: 'visual', icon: 'eye-outline', title: 'fb.visual', desc: 'prefs.visualDesc' },
-  { key: 'audioFeedback', channel: 'audio', icon: 'volume-medium-outline', title: 'fb.audio', desc: 'prefs.audioDesc' },
-  { key: 'hapticFeedback', channel: 'haptic', icon: 'phone-portrait-outline', title: 'fb.haptic', desc: 'prefs.hapticDesc' },
+const channels: { key: ChannelKey; channel: FeedbackChannel; icon: IconName; title: StringKey }[] = [
+  { key: 'visualFeedback', channel: 'visual', icon: 'eye-outline', title: 'fb.visual' },
+  { key: 'audioFeedback', channel: 'audio', icon: 'volume-medium-outline', title: 'fb.audio' },
+  { key: 'hapticFeedback', channel: 'haptic', icon: 'phone-portrait-outline', title: 'fb.haptic' },
+];
+
+const languages: { value: OutputLanguage; label: StringKey }[] = [
+  { value: 'english', label: 'register.langEnglish' },
+  { value: 'urdu', label: 'register.langUrdu' },
+  { value: 'bilingual', label: 'register.langBoth' },
+];
+
+const sizes: { value: PreferenceSettings['fontSize']; label: StringKey }[] = [
+  { value: 'small', label: 'prefs.small' },
+  { value: 'normal', label: 'prefs.normal' },
+  { value: 'large', label: 'prefs.large' },
 ];
 
 const PROFILE_NAME_MAX = 30;
@@ -93,10 +102,7 @@ export default function PreferencesScreen() {
   };
 
   return (
-    <Screen
-      edges={stacked ? ['top', 'bottom'] : ['top']}
-      onRefresh={reload}
-    >
+    <Screen edges={stacked ? ['top', 'bottom'] : ['top']} onRefresh={reload} contentStyle={styles.content}>
       <View style={[styles.header, dirRow]}>
         {stacked ? <IconButton icon={back} onPress={navigation.goBack} accessibilityLabel={t('common.back')} /> : null}
         <AppText variant="title" accessibilityRole="header" style={styles.flex}>
@@ -104,92 +110,71 @@ export default function PreferencesScreen() {
         </AppText>
       </View>
 
-      <View style={styles.group}>
-        <AppText variant="label">{t('register.outputLanguage')}</AppText>
-        <SegmentedControl<OutputLanguage>
-          accessibilityLabel={t('register.outputLanguage')}
-          value={prefs.outputLanguage}
-          onChange={(v) => update({ ...prefs, outputLanguage: v })}
-          options={[
-            { value: 'english', label: t('register.langEnglish') },
-            { value: 'urdu', label: t('register.langUrdu'), urdu: true },
-            { value: 'bilingual', label: t('register.langBoth') },
-          ]}
+      {/* Pick-one lists with a checkmark, as in the phone's own Settings. */}
+      <ListGroup title={t('register.outputLanguage')} inset={false}>
+        {languages.map((l) => (
+          <ListRow
+            key={l.value}
+            title={t(l.label)}
+            checked={prefs.outputLanguage === l.value}
+            onPress={() => update({ ...prefs, outputLanguage: l.value })}
+          />
+        ))}
+      </ListGroup>
+
+      <ListGroup
+        title={t('prefs.feedback')}
+        footer={blocked ? t('prefs.ruleBlocked') : t('prefs.ruleHint')}
+        footerTone={blocked ? 'warning' : 'muted'}
+      >
+        {channels.map((c) => (
+          <ListRow
+            key={c.key}
+            icon={c.icon}
+            title={t(c.title)}
+            trailing={<Toggle value={prefs[c.key]} onValueChange={(on) => setChannel(c.key, c.channel, on)} accessibilityLabel={t(c.title)} />}
+          />
+        ))}
+      </ListGroup>
+
+      <ListGroup title={t('prefs.textSize')} inset={false}>
+        {sizes.map((s) => (
+          <ListRow key={s.value} title={t(s.label)} checked={prefs.fontSize === s.value} onPress={() => update({ ...prefs, fontSize: s.value })} />
+        ))}
+      </ListGroup>
+
+      <ListGroup title={t('prefs.appearance')}>
+        <ListRow
+          icon="moon-outline"
+          title={t('prefs.darkMode')}
+          trailing={<Toggle value={isDark} onValueChange={(on) => setMode(on ? 'dark' : 'light')} accessibilityLabel={t('prefs.darkMode')} />}
         />
-      </View>
+      </ListGroup>
 
       <View style={styles.group}>
-        <AppText variant="label">{t('prefs.feedback')}</AppText>
-        <Card style={styles.list}>
-          {channels.map((c, i) => (
-            <View key={c.key} style={[styles.row, dirRow, i > 0 ? styles.divider : null]}>
-              <IconBadge icon={c.icon} size="sm" tone={prefs[c.key] ? 'teal' : 'navy'} />
-              <View style={styles.flex}>
-                <AppText variant="heading">{t(c.title)}</AppText>
-                <AppText variant="caption">{t(c.desc)}</AppText>
-              </View>
-              <Toggle value={prefs[c.key]} onValueChange={(on) => setChannel(c.key, c.channel, on)} accessibilityLabel={t(c.title)} />
-            </View>
-          ))}
-        </Card>
-        {blocked ? (
-          <Notice tone="warning" message={t('prefs.ruleBlocked')} />
-        ) : (
-          <View style={[styles.hint, dirRow]}>
-            <Ionicons name="information-circle-outline" size={14} color={palette.ink2} />
-            <AppText variant="caption">{t('prefs.ruleHint')}</AppText>
-          </View>
-        )}
-      </View>
-
-      <Card style={styles.sizeCard}>
-        <AppText variant="heading">{t('prefs.textSize')}</AppText>
-        <SegmentedControl<PreferenceSettings['fontSize']>
-          size="sm"
-          accessibilityLabel={t('prefs.textSize')}
-          value={prefs.fontSize}
-          onChange={(v) => update({ ...prefs, fontSize: v })}
-          options={[
-            { value: 'small', label: t('prefs.small') },
-            { value: 'normal', label: t('prefs.normal') },
-            { value: 'large', label: t('prefs.large') },
-          ]}
-        />
-      </Card>
-
-      <View style={styles.group}>
-        <AppText variant="label">{t('prefs.appearance')}</AppText>
-        <Card style={styles.list}>
-          <View style={[styles.row, dirRow]}>
-            <IconBadge icon={isDark ? 'moon' : 'moon-outline'} size="sm" tone={isDark ? 'teal' : 'navy'} />
-            <View style={styles.flex}>
-              <AppText variant="heading">{t('prefs.darkMode')}</AppText>
-              <AppText variant="caption">{t('prefs.darkModeDesc')}</AppText>
-            </View>
-            <Toggle value={isDark} onValueChange={(on) => setMode(on ? 'dark' : 'light')} accessibilityLabel={t('prefs.darkMode')} />
-          </View>
-        </Card>
-      </View>
-
-      <View style={styles.group}>
-        <AppText variant="label">{t('prefs.profiles')}</AppText>
-        <View style={[styles.chips, dirRow]}>
+        <ListGroup title={t('prefs.profiles')}>
           {profiles.map((p) => (
-            <View key={p.id} style={[styles.profile, dirRow]}>
-              <Chip label={p.name} tone={sameSettings(p.settings, prefs) ? 'teal' : 'default'} onPress={() => onApply(p)} accessibilityHint={t('prefs.profileHint')} />
-              <Pressable
-                onPress={() => setToDelete(p)}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel={t('prefs.deleteProfile', { name: p.name })}
-                style={styles.profileDelete}
-              >
-                <Ionicons name="close" size={16} color={palette.ink2} />
-              </Pressable>
-            </View>
+            <ListRow
+              key={p.id}
+              icon="bookmark-outline"
+              title={p.name}
+              checked={sameSettings(p.settings, prefs)}
+              onPress={() => onApply(p)}
+              accessibilityHint={t('prefs.profileHint')}
+              trailing={
+                <Pressable
+                  onPress={() => setToDelete(p)}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('prefs.deleteProfile', { name: p.name })}
+                >
+                  <Ionicons name="trash-outline" size={19} color={palette.muted} />
+                </Pressable>
+              }
+            />
           ))}
-          {!naming ? <Chip label={t('prefs.newProfile')} tone="dashed" onPress={() => setNaming(true)} /> : null}
-        </View>
+          {!naming ? <ListRow icon="add" title={t('prefs.newProfile')} tone="accent" onPress={() => setNaming(true)} /> : null}
+        </ListGroup>
         {naming ? (
           <View style={styles.group}>
             <Input
@@ -210,8 +195,6 @@ export default function PreferencesScreen() {
               <Button title={t('prefs.profileSave')} variant="teal" onPress={onCreateProfile} style={styles.flex} />
             </View>
           </View>
-        ) : profiles.length ? (
-          <AppText variant="caption">{t('prefs.profileHint')}</AppText>
         ) : null}
       </View>
 
@@ -235,16 +218,9 @@ export default function PreferencesScreen() {
 }
 
 const styles = themedStyles(() => ({
+  content: { gap: spacing.xxl },
   header: { alignItems: 'center', justifyContent: 'space-between', minHeight: 40, gap: spacing.md },
-  group: { gap: spacing.sm },
-  list: { paddingVertical: spacing.xs },
-  row: { alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm + 2 },
-  divider: { borderTopWidth: 1, borderTopColor: palette.line2 },
-  hint: { alignItems: 'center', gap: 6 },
-  sizeCard: { gap: spacing.sm },
-  chips: { flexWrap: 'wrap', gap: spacing.sm },
-  profile: { alignItems: 'center', gap: 2 },
-  profileDelete: { width: 28, height: 36, alignItems: 'center', justifyContent: 'center' },
+  group: { gap: spacing.md },
   footer: { gap: spacing.md },
   flex: { flex: 1 },
 }));

@@ -3,7 +3,7 @@ import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, View } 
 import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { fonts, palette, radius, spacing, themedStyles } from '../../theme';
+import { palette, radius, spacing, themedStyles, weight } from '../../theme';
 import { AppText, Button, Chip, IconBadge, Input, Notice, SegmentedControl, StatusPill } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
 import { useFeedback } from '../../context/FeedbackContext';
@@ -155,7 +155,7 @@ export function SignSheet({ visible, entry, all, onClose, onChanged, onOpenExist
               </AppText>
               {entry ? <StatusPill label={t(`status.${entry.status}` as StringKey)} tone={statusTone[entry.status]} /> : null}
               <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" style={styles.cancel}>
-                <AppText variant="bodySm" color={palette.tealInk} style={{ fontFamily: fonts.semibold }}>
+                <AppText variant="bodySm" color={palette.tealInk} style={{ ...weight.semibold }}>
                   {t('common.cancel')}
                 </AppText>
               </Pressable>
@@ -179,7 +179,7 @@ export function SignSheet({ visible, entry, all, onClose, onChanged, onOpenExist
                 />
                 {duplicate ? (
                   <Pressable onPress={() => onOpenExisting(duplicate)} hitSlop={8} accessibilityRole="link" style={styles.alignStart}>
-                    <AppText variant="caption" color={palette.tealInk} style={{ fontFamily: fonts.semibold }}>
+                    <AppText variant="caption" color={palette.tealInk} style={{ ...weight.semibold }}>
                       {t('sign.openExisting')}
                     </AppText>
                   </Pressable>
@@ -235,7 +235,7 @@ export function SignSheet({ visible, entry, all, onClose, onChanged, onOpenExist
                     </AppText>
                     <AppText variant="caption">{t('sign.clipsHint')}</AppText>
                   </View>
-                  <AppText variant="bodySm" color={palette.tealInk} style={{ fontFamily: fonts.semibold }}>
+                  <AppText variant="bodySm" color={palette.tealInk} style={{ ...weight.semibold }}>
                     {t('sign.addClip')}
                   </AppText>
                 </Pressable>

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { spacing, useDirection, themedStyles } from '../../theme';
-import { AppText, Button, Input } from '../ui';
+import { Button, Input, ListSectionTitle } from '../ui';
 import { useI18n } from '../../i18n';
 import { useFeedback } from '../../context/FeedbackContext';
 import {
@@ -54,7 +54,7 @@ export function SignServerSetting() {
 
   return (
     <View style={styles.group}>
-      <AppText variant="label">{t('server.title')}</AppText>
+      <ListSectionTitle title={t('server.title')} />
       <Input
         value={value}
         onChangeText={(v) => {

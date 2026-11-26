@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Pressable, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { fonts, palette, radius, spacing, useDirection, themedStyles } from '../../theme';
+import { palette, radius, spacing, useDirection, themedStyles, weight } from '../../theme';
 import { RootStackParamList, SignVocabularyItem } from '../../types';
 import { AppText, Button, Card, Chip, Screen, StatusPill } from '../../components/ui';
 import { usePreview } from '../../context/PreviewContext';
@@ -220,7 +220,7 @@ const styles = themedStyles(() => ({
   card: { gap: spacing.md },
   between: { alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   output: { gap: spacing.xs },
-  english: { fontFamily: fonts.semibold, fontSize: 17, lineHeight: 24, color: palette.navyText },
+  english: { ...weight.semibold, fontSize: 17, lineHeight: 24, color: palette.navyText },
   group: { gap: spacing.sm },
   chips: { flexWrap: 'wrap', gap: spacing.sm },
   center: { alignItems: 'center' },
@@ -232,7 +232,7 @@ const styles = themedStyles(() => ({
     borderRadius: radius.pill,
     backgroundColor: palette.tealSoft,
   },
-  tokenText: { fontFamily: fonts.medium },
+  tokenText: { ...weight.medium },
   actions: { gap: spacing.sm },
   flex: { flex: 1 },
 }));

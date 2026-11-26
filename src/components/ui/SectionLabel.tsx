@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { fonts, palette, useDirection } from '../../theme';
+import { palette, useDirection, weight } from '../../theme';
 import { AppText } from './AppText';
 
 interface SectionLabelProps {
@@ -18,7 +18,7 @@ export function SectionLabel({ label, actionLabel, onAction }: SectionLabelProps
       </AppText>
       {actionLabel ? (
         <Pressable onPress={onAction} hitSlop={12} accessibilityRole="button">
-          <AppText variant="caption" color={palette.tealInk} style={{ fontFamily: fonts.semibold }}>
+          <AppText variant="caption" color={palette.tealInk} style={{ ...weight.semibold }}>
             {actionLabel}
           </AppText>
         </Pressable>

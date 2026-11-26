@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { fonts, palette, radius, spacing, useDirection, themedStyles } from '../../theme';
+import { palette, radius, spacing, useDirection, themedStyles, weight } from '../../theme';
 import { AppText, Chip, Notice } from '../ui';
 import { useI18n } from '../../i18n';
 import { signName } from '../../services/preview/aiEngine';
@@ -96,7 +96,7 @@ const styles = themedStyles(() => ({
   grab: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: palette.line },
   head: { alignItems: 'center', gap: spacing.md },
   flex: { flex: 1 },
-  link: { fontFamily: fonts.semibold },
+  link: { ...weight.semibold },
   body: { gap: spacing.md },
   chips: { flexWrap: 'wrap', gap: spacing.sm },
 }));
