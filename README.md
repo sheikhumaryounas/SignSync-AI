@@ -1,88 +1,35 @@
-<p align="center">
-  <img src="assets/logo_cropped.png" alt="SignSync AI" width="320" />
-</p>
+<img src="assets/logo_cropped.png" alt="SignSync AI" width="260" />
 
-<p align="center">
-  <b>AI-powered, two-way communication between sign language, speech and text, in Urdu and English.</b>
-</p>
+# SignSync AI
 
----
+SignSync AI helps Deaf and hearing people talk to each other in Pakistan. One person signs to the
+phone's camera and the app turns the sign into Urdu or English text (and speech, if they want). The
+other person can type or speak, and the app shows the signs. The app runs in both English and Urdu.
 
-SignSync AI is a mobile app for Deaf, hard-of-hearing, blind and hearing people to talk to each other.
-A signer signs to the phone's camera and the app writes and speaks what was signed. A speaking or
-typing person's words are turned into signs. The whole app works in English and Urdu, including
-right-to-left layout.
+It's a React Native app built with Expo. Sign recognition runs on a small Python server using a model
+we trained on 20 ASL signs.
 
-The app is built with React Native (Expo). Sign recognition runs on a small Python server with a
-Conformer model trained on 20 ASL signs.
+## Where it stands
 
-## Contents
+Sign → Text is the part that works for real: you record a sign, the server runs our model on it, and
+the answer comes back to the phone. The model knows 20 signs (bye, callonphone, drink, fine,
+happy, hello, home, hungry, no, please, sad, see, sick, sleep, thankyou, time, wait, water, where,
+yes) and gets 85.3% right on signers it never saw during training.
 
-- [Features](#features)
-- [Project status](#project-status)
-- [How it works](#how-it-works)
-- [Getting started](#getting-started)
-- [Demo accounts](#demo-accounts)
-- [Project structure](#project-structure)
-- [The sign-recognition model](#the-sign-recognition-model)
-- [Configuration](#configuration)
-- [Troubleshooting](#troubleshooting)
+Some things are still placeholders:
 
-## Features
+- Accounts, history, settings sync and the admin screens use a mock backend that keeps everything on
+  the phone. The screens call the same API the real backend will have (`src/services/api`), so
+  switching over shouldn't need screen changes.
+- Speech → Sign doesn't do speech recognition yet. It fills in sample phrases.
+- Text → Sign only knows the signs in our vocabulary.
 
-| Feature | What it does |
-|---|---|
-| **Sign → Text** | Records one sign after a 3-2-1 countdown and shows the model's answer in Urdu and/or English. Signs are joined into sentences, and the result can be spoken aloud and saved. If the model is unsure, the app asks the user to sign again and offers its top guesses. |
-| **Text → Sign** | Turns typed English or Urdu text into a sequence of signs. |
-| **Speech → Sign** | Turns spoken words into signs (speech recognition is simulated for now; see [Project status](#project-status)). |
-| **Conversation** | One chat screen for both people: one signs with the camera, the other types or speaks. |
-| **History** | Past sessions grouped by day, with search and filters by mode. |
-| **Settings** | Output language (English, Urdu or both), visual, audio and haptic feedback, text size, dark mode and saved setting profiles. Changes apply as soon as they are made. |
-| **Accounts** | Sign up, login and profile with photo. Roles: sign language user, speech and audio user, standard user and admin. |
-| **Admin** | Model metrics, sign vocabulary management and comparison of model versions. |
-| **Bilingual UI** | Every screen in English and Urdu (Nastaliq script, right-to-left), switchable at any time. |
+## Running it
 
-## Project status
+You need Node.js (20 or newer), Python 3.10–3.12 (mediapipe 0.10.14 doesn't support newer versions)
+and the Expo Go app on your phone. Recording needs a real phone; it doesn't work in the browser.
 
-This is a working prototype. What is real and what is still simulated:
-
-| Part | Status |
-|---|---|
-| Sign recognition (camera → sign) | ✅ **Real.** Runs the trained model on the Python server. |
-| Urdu/English UI, settings, feedback, dark mode | ✅ Real |
-| Accounts, settings sync, history, admin data | 🟡 **Mock backend.** Stored on the phone (AsyncStorage) behind the same API the real backend will use (`src/services/api`). |
-| Speech recognition | 🟡 Simulated with sample phrases |
-| Sign vocabulary | 20 ASL signs (see [the model](#the-sign-recognition-model)) |
-
-## How it works
-
-```
- Phone (Expo app)                     Laptop running `npx expo start`
-┌──────────────────────┐            ┌───────────────────────────────────────────────┐
-│ Records a 3 s clip   │  /sign-api │ Metro dev server (metro.config.js)            │
-│ of one sign          │ ─────────▶ │   • serves the app                            │
-│                      │            │   • starts the Python server automatically    │
-│ Shows the answer in  │            │   • forwards /sign-api/* to it                │
-│ Urdu / English,      │ ◀───────── │                                               │
-│ speaks it aloud      │   top 3    │ Python server (server/, FastAPI, port 8000)   │
-└──────────────────────┘  answers   │   MediaPipe Holistic → hand, face and body    │
-                                    │   points → Conformer model (ONNX) → answer    │
-                                    └───────────────────────────────────────────────┘
-```
-
-The phone reaches the model through the same address it loads the app from. You do not need to set an IP
-address, open firewall ports or start the server by hand.
-
-## Getting started
-
-### Requirements
-
-- **Node.js**, a current LTS version (20 or newer)
-- **Python 3.10, 3.11 or 3.12.** `mediapipe 0.10.14` has no builds for newer versions.
-- The **Expo Go** app on an Android or iOS phone, on the same Wi-Fi as the laptop. Recording needs a
-  real phone, because Expo's camera cannot record video in a web browser.
-
-### 1. Install the app
+Install the app:
 
 ```bash
 git clone https://github.com/sheikhumaryounas/SignSync-AI.git
@@ -90,9 +37,7 @@ cd SignSync-AI
 npm install
 ```
 
-### 2. Set up the recognition server (once)
-
-Windows (PowerShell):
+Set up the recognition server once (Windows; on macOS/Linux use `python3.12` and `.venv/bin/python`):
 
 ```powershell
 cd server
@@ -101,95 +46,42 @@ py -3.12 -m venv .venv
 cd ..
 ```
 
-macOS / Linux:
-
-```bash
-cd server
-python3.12 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-cd ..
-```
-
-### 3. Run
+Then start everything:
 
 ```bash
 npx expo start
 ```
 
-Scan the QR code with Expo Go (Android) or the Camera app (iOS).
+and scan the QR code with Expo Go. Keep the phone and the laptop on the same Wi-Fi.
 
-Expo also starts the recognition server from `server/.venv`. The model takes about 10–15 seconds to
-load. Until it is ready, the Sign → Text screen shows "server is starting" and then connects by
-itself. If the server stops, Expo starts it again, and it closes when you stop Expo. The Expo terminal
-shows `[sign-api]` lines about the server.
+You don't have to start the Python server yourself. `metro.config.js` starts it with Expo, restarts it
+if it crashes, and forwards the phone's requests to it, so you don't need IP addresses or firewall
+rules. Loading the model takes 10–15 seconds after Expo starts. If the server won't come up, check
+`.expo/sign-server.log`.
 
-## Demo accounts
+To log in quickly, use the demo buttons on the login screen (Deaf, Blind, Hearing, Admin). The
+password is `password123`.
 
-The login screen has one-tap demo accounts (development builds only) for each role: **Deaf**, **Blind**,
-**Hearing** and **Admin**. Their password is `password123`. You can also create your own account with
-**Sign up**. Accounts are stored only on that phone while the mock backend is in use.
+## Code layout
 
-## Project structure
+- `src/screens` holds the screens: `auth`, `user` (home, history, settings, profile), `preview` (Sign →
+  Text, Text → Sign, Speech → Sign, Conversation) and `admin`.
+- `src/components/ui` is our shared UI kit.
+- `src/services/api` is the data layer with its mock adapters.
+- `src/services/recognition` talks to the recognition server.
+- `src/i18n` has the English and Urdu strings.
+- `server/` is the FastAPI server (`main.py`, `recognizer.py`).
+- `server/pipeline/` has the training code and the trained model.
 
-```
-SignSync-AI/
-├── App.tsx                 App entry: fonts, providers, navigation
-├── metro.config.js         Dev server: starts and proxies the recognition server
-├── assets/                 Icon, splash screen, logo
-├── src/
-│   ├── screens/
-│   │   ├── auth/           Welcome, login, sign up
-│   │   ├── user/           Home, history, settings, profile, help, legal
-│   │   ├── preview/        Sign → Text, Text → Sign, Speech → Sign, Conversation
-│   │   └── admin/          Metrics, vocabulary, model comparison
-│   ├── components/
-│   │   ├── ui/             Shared UI kit (text, buttons, list rows, inputs, …)
-│   │   └── preview/        Camera recorder, sign sheets, sign avatar
-│   ├── services/
-│   │   ├── api/            Data API (accounts, settings, history, admin) + mock adapters
-│   │   ├── recognition/    Client for the recognition server, the 20 ASL signs
-│   │   └── preview/        Sentence building from signs, text → sign mapping
-│   ├── context/            Auth, preferences, feedback, theme, session state
-│   ├── i18n/               English and Urdu strings
-│   ├── navigation/         Root stack and user/admin tab bars
-│   └── theme/              Colours (light/dark), type scale, spacing, RTL helpers
-└── server/
-    ├── main.py             FastAPI app: /health, /model, /recognize
-    ├── recognizer.py       Video → landmarks → model → top answers
-    └── pipeline/           Training, data preparation and the trained model
-```
+How the model was trained and where it struggles is written up in
+[server/pipeline/asl20_conformer_face/RESULTS.md](server/pipeline/asl20_conformer_face/RESULTS.md).
+Server options, such as how strictly it rejects unsure answers or how to use a server on another
+computer, are in [server/README.md](server/README.md).
 
-## The sign-recognition model
+## Team
 
-| | |
-|---|---|
-| Signs | bye, callonphone, drink, fine, happy, hello, home, hungry, no, please, sad, see, sick, sleep, thankyou, time, wait, water, where, yes |
-| Input | Per frame, from MediaPipe Holistic: both hands (21 points each) and 13 face/body points, measured relative to the signer's nose and shoulders |
-| Model | Conformer (3 blocks, 4-head attention, width 128, 1.18 M parameters), exported to ONNX |
-| Accuracy | **85.3%** on 1,266 recordings from 4 signers the model never saw in training (90.1% without the hardest signer) |
+Umar Younas, Saad Zeeshan and Burhan Raza.
 
-The model always answers with one of its 20 signs. The server therefore rejects unsure answers: low
-confidence, a small lead over the second answer, or the two "catch-all" signs without very high
-confidence. In that case the app asks the user to sign again.
+## License
 
-For details and limits, see [`server/README.md`](server/README.md) and
-[`server/pipeline/asl20_conformer_face/RESULTS.md`](server/pipeline/asl20_conformer_face/RESULTS.md).
-
-## Configuration
-
-| Setting | Where | Default | Purpose |
-|---|---|---|---|
-| `EXPO_PUBLIC_SIGN_API_URL` | `.env` | Address the app was loaded from | Use a recognition server on another computer |
-| Settings → Sign recognition server | In the app | Automatic | Same as above, set from the phone |
-| `SIGNSYNC_AUTOSTART=0` | Environment, before `npx expo start` | Auto-start on | Start the Python server yourself |
-| `SIGN_API_PORT` | Environment | `8000` | Port of the Python server |
-| `SIGNSYNC_MIN_CONFIDENCE`, `SIGNSYNC_MIN_MARGIN`, `SIGNSYNC_STRICT_CONFIDENCE` | Environment of the server | `0.50`, `0.30`, `0.90` | How strictly unsure answers are rejected |
-
-## Troubleshooting
-
-| Problem | Fix |
-|---|---|
-| "Server is starting" never goes away, or "the server stopped and could not be restarted" | The reason is in `.expo/sign-server.log` and in the `[sign-api]` lines of the Expo terminal. Usually `server/.venv` is missing or its packages did not install: repeat [step 2](#2-set-up-the-recognition-server-once), then restart Expo. |
-| Phone cannot load the app | Phone and laptop must be on the same Wi-Fi, or use `npx expo start --tunnel`. |
-| Sign not recognised | Keep your head, shoulders and both hands in the frame, with good light, and sign once after the countdown. |
-| Changes to `metro.config.js` have no effect | Stop Expo (`Ctrl+C`) and run `npx expo start` again. |
+MIT, see [LICENSE](LICENSE).
