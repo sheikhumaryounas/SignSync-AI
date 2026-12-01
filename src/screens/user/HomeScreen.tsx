@@ -34,9 +34,16 @@ export default function HomeScreen() {
       if (!accessToken) return;
       let live = true;
       api.history
-        .list(accessToken, { limit: 3 })
-        .then((page) => live && setRecent(page.items))
-        .catch(() => live && setRecent([]));
+      .list(accessToken, { limit: 3 })
+      .then((page) => {
+        if (!live) return;
+        setRecent(page.items);
+        setRecentError(false);
+      })
+      .catch(() => {
+        if (!live) return;
+        setRecentError(true);
+      });
       return () => {
         live = false;
       };
@@ -46,8 +53,17 @@ export default function HomeScreen() {
   // Pull down: refresh recent conversations, the profile (name/photo) and preferences.
   const refreshControl = usePullRefresh(async () => {
     if (!accessToken) return;
+
     await Promise.allSettled([
-      api.history.list(accessToken, { limit: 3 }).then((page) => setRecent(page.items)),
+      api.history
+        .list(accessToken, { limit: 3 })
+        .then((page) => {
+          setRecent(page.items);
+          setRecentError(false);
+        })
+        .catch(() => {
+          setRecentError(true);
+        }),
       refreshUser(),
       reloadPrefs(),
     ]);
