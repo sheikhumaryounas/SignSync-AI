@@ -26,6 +26,7 @@ export default function HomeScreen() {
   const { t, lang } = useI18n();
   const { row, start, forward } = useDirection();
   const [recent, setRecent] = useState<SessionSummary[] | null>(null);
+  const [recentError, setRecentError] = useState(false);
 
   // Refresh on every visit so a conversation deleted elsewhere disappears here too.
   useFocusEffect(
