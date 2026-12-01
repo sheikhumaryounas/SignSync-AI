@@ -130,11 +130,32 @@ export default function HomeScreen() {
           actionLabel={recent?.length ? t('home.seeAll') : undefined}
           onAction={() => navigation.navigate('CommunicationHistory')}
         />
-        {recent === null ? null : recent.length === 0 ? (
-          <Card padded={false}>
-            <EmptyState icon="time-outline" title={t('home.emptyTitle')} message={t('home.emptyMsg')} />
-          </Card>
-        ) : (
+           {recentError ? (
+            <Card padded={false}>
+              <EmptyState
+                icon="alert-circle-outline"
+                title={t('history.loadError')}
+                message={t('error.network')}
+                actionLabel={t('common.retry')}
+                onAction={async () => {
+                  if (!accessToken) return;
+
+                  setRecentError(false);
+
+                  try {
+                    const page = await api.history.list(accessToken, { limit: 3 });
+                    setRecent(page.items);
+                  } catch {
+                    setRecentError(true);
+                  }
+                }}
+              />
+            </Card>
+          ) : recent === null ? null : recent.length === 0 ? (
+            <Card padded={false}>
+              <EmptyState icon="time-outline" title={t('home.emptyTitle')} message={t('home.emptyMsg')} />
+            </Card>
+          ) : (
           recent.map((s) => (
             <Card
               key={s.id}
