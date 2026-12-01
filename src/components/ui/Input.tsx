@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Platform, Pressable, StyleSheet, TextInput, TextInputProps, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { fonts, palette, radius, spacing, useDirection, themedStyles } from '../../theme';
+import { fonts, palette, radius, spacing, useDirection, themedStyles, weight } from '../../theme';
 import { useI18n } from '../../i18n';
 import { AppText } from './AppText';
 import { IconName } from './icons';
@@ -103,7 +103,7 @@ const styles = themedStyles(() => ({
   input: {
     flex: 1,
     minHeight: 44,
-    fontFamily: fonts.regular,
+    ...weight.regular,
     fontSize: 15,
     color: palette.ink,
     paddingVertical: 0,
@@ -111,7 +111,7 @@ const styles = themedStyles(() => ({
     ...(Platform.OS === 'web' ? { outlineWidth: 0 } : null),
   },
   right: { textAlign: 'right' },
-  urdu: { fontFamily: fonts.urdu, fontSize: 16, lineHeight: 34, textAlign: 'right', writingDirection: 'rtl' },
+  urdu: { fontFamily: fonts.urdu, fontWeight: 'normal', fontSize: 16, lineHeight: 34, textAlign: 'right', writingDirection: 'rtl' },
   hintRow: { gap: 6, alignItems: 'flex-start' },
   hintIcon: { marginTop: 2 },
   hintText: { flex: 1 },

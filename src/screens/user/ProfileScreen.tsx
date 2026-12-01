@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, View, ViewStyle } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { palette, spacing, useDirection, themedStyles } from '../../theme';
-import { AppText, Avatar, Button, Card, ConfirmDialog, IconBadge, IconName, Screen, StatusPill } from '../../components/ui';
+import { palette, spacing, useDirection, themedStyles, weight } from '../../theme';
+import { AppText, Avatar, ConfirmDialog, IconName, ListGroup, ListRow, Screen } from '../../components/ui';
 import { LanguageToggle } from '../../components/LanguageToggle';
 import { useAuth } from '../../context/AuthContext';
 import { StringKey, useI18n } from '../../i18n';
@@ -20,8 +20,8 @@ export default function ProfileScreen() {
 
   type Row = { icon: IconName; label: StringKey; onPress: () => void };
   const rows: Row[] = [
-    { icon: 'create-outline', label: 'editProfile.title', onPress: () => navigation.navigate('EditProfile') },
-    { icon: 'options-outline', label: 'profile.preferences', onPress: () => navigation.navigate('Preferences') },
+    { icon: 'person-outline', label: 'editProfile.title', onPress: () => navigation.navigate('EditProfile') },
+    { icon: 'settings-outline', label: 'profile.preferences', onPress: () => navigation.navigate('Preferences') },
     { icon: 'help-circle-outline', label: 'profile.help', onPress: () => navigation.navigate('HelpSupport') },
   ];
   const legalRows: Row[] = [
@@ -29,69 +29,50 @@ export default function ProfileScreen() {
     { icon: 'shield-checkmark-outline', label: 'profile.privacy', onPress: () => navigation.navigate('Legal', { doc: 'privacy' }) },
   ];
 
-  const renderRow = (r: Row, i: number) => (
-    <Pressable
-      key={r.label}
-      onPress={r.onPress}
-      accessibilityRole="button"
-      style={({ pressed }) => [styles.row, dirRow, i > 0 ? styles.divider : null, pressed ? { opacity: 0.7 } : null]}
-    >
-      <IconBadge icon={r.icon} size="sm" tone="navy" />
-      <AppText variant="heading" style={styles.flex}>
-        {t(r.label)}
-      </AppText>
-      <Ionicons name={forward} size={16} color={palette.muted} />
-    </Pressable>
-  );
-
   return (
-    <Screen onRefresh={refreshUser}>
+    <Screen onRefresh={refreshUser} contentStyle={styles.content}>
       <AppText variant="title" accessibilityRole="header">
         {t('profile.title')}
       </AppText>
 
-      <Card
-        style={{ ...styles.identity, ...(dirRow as ViewStyle) }}
-        onPress={() => navigation.navigate('EditProfile')}
-        accessibilityLabel={t('editProfile.title')}
-      >
-        <View>
-          <Avatar name={user.name} uri={user.avatarUrl} size={64} />
-          <View style={styles.cameraBadge}>
-            <Ionicons name="pencil" size={12} color={palette.onTeal} />
+      {/* Who is signed in, as the top row of the phone's own Settings. */}
+      <ListGroup footer={`${t(`profile.role.${user.role}` as StringKey)} · ${t('profile.memberSince', { date: since })}`}>
+        <Pressable
+          onPress={() => navigation.navigate('EditProfile')}
+          accessibilityRole="button"
+          accessibilityLabel={t('editProfile.title')}
+          android_ripple={{ color: palette.line }}
+          style={({ pressed }) => [styles.identity, dirRow, pressed ? styles.pressed : null]}
+        >
+          <Avatar name={user.name} uri={user.avatarUrl} size={60} />
+          <View style={styles.flex}>
+            <AppText style={styles.name} numberOfLines={1}>
+              {user.name}
+            </AppText>
+            <AppText variant="bodySm" color={palette.muted} numberOfLines={1}>
+              {user.email}
+            </AppText>
           </View>
-        </View>
-        <View style={styles.flex}>
-          <AppText variant="heading" numberOfLines={1}>
-            {user.name}
-          </AppText>
-          <AppText variant="caption" numberOfLines={1}>
-            {user.email}
-          </AppText>
-          <View style={[styles.pillRow, dirRow]}>
-            <StatusPill label={t(`profile.role.${user.role}` as StringKey)} tone="info" />
-          </View>
-        </View>
-      </Card>
-      <AppText variant="caption" align="center">
-        {t('profile.memberSince', { date: since })}
-      </AppText>
+          <Ionicons name={forward} size={18} color={palette.outline} />
+        </Pressable>
+      </ListGroup>
 
-      <Card padded={false}>
-        {rows.map(renderRow)}
-        <View style={[styles.row, dirRow, styles.divider]}>
-          <IconBadge icon="language-outline" size="sm" tone="navy" />
-          <AppText variant="heading" style={styles.flex}>
-            {t('profile.language')}
-          </AppText>
-          <LanguageToggle />
-        </View>
-      </Card>
+      <ListGroup>
+        {rows.map((r) => (
+          <ListRow key={r.label} icon={r.icon} title={t(r.label)} onPress={r.onPress} />
+        ))}
+        <ListRow icon="language-outline" title={t('profile.language')} trailing={<LanguageToggle />} />
+      </ListGroup>
 
-      <AppText variant="label">{t('profile.legal')}</AppText>
-      <Card padded={false}>{legalRows.map(renderRow)}</Card>
+      <ListGroup title={t('profile.legal')}>
+        {legalRows.map((r) => (
+          <ListRow key={r.label} icon={r.icon} title={t(r.label)} onPress={r.onPress} />
+        ))}
+      </ListGroup>
 
-      <Button title={t('profile.signOut')} variant="danger" onPress={() => setConfirming(true)} />
+      <ListGroup>
+        <ListRow icon="log-out-outline" title={t('profile.signOut')} tone="danger" onPress={() => setConfirming(true)} />
+      </ListGroup>
 
       <ConfirmDialog
         visible={confirming}
@@ -109,22 +90,15 @@ export default function ProfileScreen() {
 }
 
 const styles = themedStyles(() => ({
-  identity: { alignItems: 'center', gap: spacing.lg, padding: spacing.lg },
-  cameraBadge: {
-    position: 'absolute',
-    right: -2,
-    bottom: -2,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: palette.teal,
-    borderWidth: 2,
-    borderColor: palette.surface,
+  content: { gap: spacing.xxl },
+  identity: {
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: spacing.lg,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    backgroundColor: palette.surface,
   },
-  pillRow: { marginTop: spacing.xs },
-  row: { alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.md, paddingVertical: spacing.md, minHeight: 56 },
-  divider: { borderTopWidth: 1, borderTopColor: palette.line2 },
+  pressed: { backgroundColor: palette.line2 },
+  name: { ...weight.semibold, fontSize: 18, lineHeight: 24, color: palette.ink },
   flex: { flex: 1, minWidth: 0 },
 }));

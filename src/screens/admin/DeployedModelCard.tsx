@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { fonts, palette, radius, spacing, themedStyles } from '../../theme';
+import { palette, radius, spacing, themedStyles, weight } from '../../theme';
 import { AppText, Card, StatusPill } from '../../components/ui';
 import { useI18n } from '../../i18n';
 import { signName } from '../../services/preview/aiEngine';
@@ -94,9 +94,9 @@ const styles = themedStyles(() => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   gapXs: { gap: 4 },
   flex: { flex: 1 },
-  big: { fontFamily: fonts.semibold, fontSize: 28, lineHeight: 34, color: palette.navyText },
+  big: { ...weight.semibold, fontSize: 28, lineHeight: 34, color: palette.navyText },
   track: { height: 6, borderRadius: radius.pill, backgroundColor: palette.line2, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: radius.pill },
   toggle: { alignSelf: 'flex-start' },
-  link: { fontFamily: fonts.semibold },
+  link: { ...weight.semibold },
 }));

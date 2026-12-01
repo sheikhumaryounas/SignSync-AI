@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { fonts, palette, radius, spacing, useDirection, themedStyles } from '../../theme';
+import { palette, radius, spacing, useDirection, themedStyles, weight } from '../../theme';
 import { AppText, Chip, Notice } from '../ui';
 import { useI18n } from '../../i18n';
 import { signName } from '../../services/preview/aiEngine';
@@ -20,6 +20,9 @@ export function SignCameraSheet({ visible, onClose, onSign }: SignCameraSheetPro
   const { t, lang } = useI18n();
   const { row } = useDirection();
   const insets = useSafeAreaInsets();
+  // About half the screen (was a fixed 280), leaving room in the sheet for the title and Record button.
+  const { height: windowHeight } = useWindowDimensions();
+  const cameraHeight = Math.round(Math.min(520, Math.max(300, windowHeight * 0.5)));
   const [unclear, setUnclear] = useState<SignGuess[] | null>(null);
 
   useEffect(() => {
@@ -52,7 +55,7 @@ export function SignCameraSheet({ visible, onClose, onSign }: SignCameraSheetPro
           <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
             {visible ? (
               <SignRecorder
-                height={280}
+                height={cameraHeight}
                 onOpenSettings={onClose}
                 onResult={({ guesses, accepted }) => {
                   if (accepted) accept(guesses[0]);
@@ -93,7 +96,7 @@ const styles = themedStyles(() => ({
   grab: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: palette.line },
   head: { alignItems: 'center', gap: spacing.md },
   flex: { flex: 1 },
-  link: { fontFamily: fonts.semibold },
+  link: { ...weight.semibold },
   body: { gap: spacing.md },
   chips: { flexWrap: 'wrap', gap: spacing.sm },
 }));

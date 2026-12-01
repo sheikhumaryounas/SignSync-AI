@@ -1,100 +1,87 @@
-# SignSync-AI
+<img src="assets/logo_cropped.png" alt="SignSync AI" width="260" />
 
-SignSync-AI is a sign language communication application designed to help bridge communication gaps between deaf or hard-of-hearing individuals and people who do not understand sign language.
+# SignSync AI
 
-## Features
+SignSync AI helps Deaf and hearing people talk to each other in Pakistan. One person signs to the
+phone's camera and the app turns the sign into Urdu or English text (and speech, if they want). The
+other person can type or speak, and the app shows the signs. The app runs in both English and Urdu.
 
-- User authentication and profile management
-- Sign language recognition
-- Text-to-sign functionality
-- Voice-to-sign functionality
-- Bidirectional communication interface
-- English and Urdu language support
-- User preferences and settings
-- Admin dashboard and model metrics
+It's a React Native app built with Expo. Sign recognition runs on a small Python server using a model
+we trained on 20 ASL signs.
 
-## Technology Stack
+## Where it stands
 
-- React Native
-- Expo
-- TypeScript
-- React Navigation
-- AsyncStorage
+Sign → Text is the part that works for real: you record a sign, the server runs our model on it, and
+the answer comes back to the phone. The model knows 20 signs (bye, callonphone, drink, fine,
+happy, hello, home, hungry, no, please, sad, see, sick, sleep, thankyou, time, wait, water, where,
+yes) and gets 85.3% right on signers it never saw during training.
 
-## Prerequisites
+Some things are still placeholders:
 
-Before running the application, install:
+- Accounts, history, settings sync and the admin screens use a mock backend that keeps everything on
+  the phone. The screens call the same API the real backend will have (`src/services/api`), so
+  switching over shouldn't need screen changes.
+- Speech → Sign doesn't do speech recognition yet. It fills in sample phrases.
+- Text → Sign only knows the signs in our vocabulary.
 
-- Node.js and npm
-- Expo-compatible development environment
-- Expo Go or an Android emulator (for mobile testing)
+## Running it
 
-## Installation
+You need Node.js (20 or newer), Python 3.10–3.12 (mediapipe 0.10.14 doesn't support newer versions)
+and the Expo Go app on your phone. Recording needs a real phone; it doesn't work in the browser.
 
-1. Clone the repository:
-
-   ```bash
-   git clone https://github.com/sheikhumaryounas/SignSync-AI.git
-   ```
-
-2. Navigate into the project directory:
-
-   ```bash
-   cd SignSync-AI
-   ```
-
-3. Install dependencies:
-
-   ```bash
-   npm install
-   ```
-
-## Running the Application
-
-Start the Expo development server:
+Install the app:
 
 ```bash
-npm start
+git clone https://github.com/sheikhumaryounas/SignSync-AI.git
+cd SignSync-AI
+npm install
 ```
 
-Run on Android:
+Set up the recognition server once (Windows; on macOS/Linux use `python3.12` and `.venv/bin/python`):
+
+```powershell
+cd server
+py -3.12 -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+cd ..
+```
+
+Then start everything:
 
 ```bash
-npm run android
+npx expo start
 ```
 
-Run on web:
+and scan the QR code with Expo Go. Keep the phone and the laptop on the same Wi-Fi.
 
-```bash
-npm run web
-```
+You don't have to start the Python server yourself. `metro.config.js` starts it with Expo, restarts it
+if it crashes, and forwards the phone's requests to it, so you don't need IP addresses or firewall
+rules. Loading the model takes 10–15 seconds after Expo starts. If the server won't come up, check
+`.expo/sign-server.log`.
 
-## Project Structure
+To log in quickly, use the demo buttons on the login screen (Deaf, Blind, Hearing, Admin). The
+password is `password123`.
 
-```text
-SignSync-AI/
-├── assets/
-├── src/
-│   ├── components/
-│   ├── context/
-│   ├── i18n/
-│   ├── navigation/
-│   ├── screens/
-│   ├── services/
-│   ├── theme/
-│   ├── types/
-│   └── utils/
-├── App.tsx
-├── app.json
-├── index.ts
-├── package.json
-└── README.md
-```
+## Code layout
 
-## Development
+- `src/screens` holds the screens: `auth`, `user` (home, history, settings, profile), `preview` (Sign →
+  Text, Text → Sign, Speech → Sign, Conversation) and `admin`.
+- `src/components/ui` is our shared UI kit.
+- `src/services/api` is the data layer with its mock adapters.
+- `src/services/recognition` talks to the recognition server.
+- `src/i18n` has the English and Urdu strings.
+- `server/` is the FastAPI server (`main.py`, `recognizer.py`).
+- `server/pipeline/` has the training code and the trained model.
 
-This project uses Expo and React Native with TypeScript. The source code is organized into reusable components, screens, navigation, services, and application contexts.
+How the model was trained and where it struggles is written up in
+[server/pipeline/asl20_conformer_face/RESULTS.md](server/pipeline/asl20_conformer_face/RESULTS.md).
+Server options, such as how strictly it rejects unsure answers or how to use a server on another
+computer, are in [server/README.md](server/README.md).
+
+## Team
+
+Umar Younas, Saad Zeeshan and Burhan Raza.
 
 ## License
 
-See the LICENSE file for license information.
+MIT, see [LICENSE](LICENSE).

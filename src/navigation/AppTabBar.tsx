@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
-import { fonts, palette, shadow, spacing, useDirection, themedStyles } from '../theme';
+import { palette, shadow, spacing, useDirection, themedStyles, weight } from '../theme';
 import { AppText, IconName } from '../components/ui';
 import { useReduceMotion } from '../components/ui/motion';
 import { StringKey, useI18n } from '../i18n';
@@ -39,7 +39,7 @@ export function makeTabBar(meta: Record<string, TabMeta>) {
               <TabPill focused={focused}>
                 <Ionicons name={focused ? m.iconActive : m.icon} size={20} color={focused ? palette.tealInk : palette.muted} />
               </TabPill>
-              <AppText align="center" style={[styles.label, { color: focused ? palette.navyText : palette.muted, fontFamily: focused ? fonts.semibold : fonts.medium }]}>
+              <AppText align="center" style={[styles.label, { color: focused ? palette.navyText : palette.muted, ...(focused ? weight.semibold : weight.medium) }]}>
                 {t(m.label)}
               </AppText>
             </Pressable>

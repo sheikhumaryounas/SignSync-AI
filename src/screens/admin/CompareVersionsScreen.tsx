@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { fonts, palette, radius, spacing, themedStyles } from '../../theme';
+import { palette, radius, spacing, themedStyles, weight } from '../../theme';
 import { AppText, Card, IconButton, Notice, Screen } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
 import { apiErrorText, StringKey, useI18n } from '../../i18n';
@@ -180,15 +180,15 @@ const styles = themedStyles(() => ({
   pill: { flex: 1, height: 40, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
   pillA: { backgroundColor: palette.navy },
   pillB: { backgroundColor: palette.surface, borderWidth: 1.5, borderColor: palette.chartBlue },
-  pillText: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 18 },
+  pillText: { ...weight.semibold, fontSize: 14, lineHeight: 18 },
   table: { paddingVertical: spacing.xs },
   tr: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: spacing.sm },
   th: { paddingTop: spacing.sm },
   rowLine: { borderTopWidth: 1, borderTopColor: palette.line2 },
   c1: { flex: 1.3 },
   cn: { flex: 1, textAlign: 'right' },
-  strong: { fontFamily: fonts.semibold, fontSize: 12.5, lineHeight: 18, color: palette.navyText },
-  diff: { fontFamily: fonts.semibold, fontSize: 12, lineHeight: 18 },
+  strong: { ...weight.semibold, fontSize: 12.5, lineHeight: 18, color: palette.navyText },
+  diff: { ...weight.semibold, fontSize: 12, lineHeight: 18 },
   bars: { gap: spacing.md },
   barRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   barLabel: { width: 76 },

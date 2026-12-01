@@ -1,6 +1,6 @@
 import React from 'react';
 import { Image, View } from 'react-native';
-import { fonts, palette } from '../../theme';
+import { palette, weight } from '../../theme';
 import { AppText } from './AppText';
 
 export function initials(name: string) {
@@ -40,7 +40,7 @@ export function Avatar({ name, uri, size = 56, ring }: AvatarProps) {
       ) : (
         <AppText
           style={{
-            fontFamily: fonts.bold,
+            ...weight.bold,
             fontSize: Math.round(size * 0.36),
             lineHeight: Math.round(size * 0.44),
             color: ring ? palette.onTeal : palette.white,

@@ -1,14 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RefreshControl, SectionList, StyleSheet, View } from 'react-native';
+import { Pressable, RefreshControl, SectionList, StyleSheet, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { palette, spacing, useDirection, themedStyles } from '../../theme';
-import { AppText, Button, Card, Chip, EmptyState, FadeIn, IconBadge, Input, SectionLabel, Stagger } from '../../components/ui';
+import { palette, spacing, useDirection, themedStyles, weight } from '../../theme';
+import { AppText, Button, Chip, EmptyState, FadeIn, Input, ListSectionTitle, Stagger } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
 import { usePreferences } from '../../context/PreferencesContext';
 import { StringKey, useI18n } from '../../i18n';
 import { api, Modality, SessionSummary } from '../../services/api';
-import { dayKey, dayLabel, durationLabel, linesFor, modalityIcon, signCountLabel, timeLabel } from '../../utils/format';
+import { dayKey, dayLabel, linesFor, modalityIcon, timeLabel } from '../../utils/format';
 
 const filters: { value: Modality | undefined; label: StringKey }[] = [
   { value: undefined, label: 'history.all' },
@@ -22,7 +23,7 @@ export default function HistoryScreen() {
   const { accessToken } = useAuth();
   const { prefs } = usePreferences();
   const { t, lang } = useI18n();
-  const { row } = useDirection();
+  const { row, isRTL } = useDirection();
   const [modality, setModality] = useState<Modality | undefined>();
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
@@ -111,49 +112,48 @@ export default function HistoryScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load('refresh')} tintColor={palette.teal} colors={[palette.teal]} />}
         renderSectionHeader={({ section }) => (
           <View style={styles.sectionHead}>
-            <SectionLabel label={section.title} />
+            <ListSectionTitle title={section.title} bleed />
           </View>
         )}
+        ItemSeparatorComponent={() => <View style={[styles.separator, isRTL ? styles.separatorRtl : styles.separatorLtr]} />}
+        // A chat-list row, as in WhatsApp: icon, title and time, then one line of what was said.
         renderItem={({ item, index }) => {
           const lines = linesFor(prefs.outputLanguage, item.previewEn, item.previewUr);
+          const preview = prefs.outputLanguage === 'urdu' ? lines.ur ?? lines.en : lines.en ?? lines.ur;
+          const sign = item.modality === 'sign_to_text';
           return (
             <FadeIn index={index + 2}>
-            <Card onPress={() => navigation.navigate('SessionDetail', { id: item.id })} accessibilityLabel={item.title} style={styles.card}>
-              <View style={[styles.cardHead, row]}>
-                <IconBadge icon={modalityIcon[item.modality]} tone={item.modality === 'sign_to_text' ? 'teal' : 'navy'} size="sm" />
-                <AppText variant="heading" numberOfLines={1} style={styles.flex}>
-                  {item.title}
-                </AppText>
-                <AppText variant="caption" color={palette.muted}>
-                  {timeLabel(item.startedAt, lang)}
-                </AppText>
-              </View>
-              {lines.en ? <AppText variant="bodySm">{lines.en}</AppText> : null}
-              {lines.ur ? <AppText variant="urduSm">{lines.ur}</AppText> : null}
-              <View style={[styles.meta, row]}>
-                <AppText variant="caption" color={palette.muted}>
-                  {t(`mod.${item.modality}` as StringKey)}
-                </AppText>
-                {item.signCount ? (
-                  <AppText variant="caption" color={palette.muted}>
-                    {signCountLabel(item.signCount, t)}
-                  </AppText>
-                ) : null}
-                {item.avgConfidence != null ? (
-                  <AppText variant="caption" color={palette.muted}>
-                    {t('history.avg', { n: Math.round(item.avgConfidence * 100) })}
-                  </AppText>
-                ) : null}
-                <AppText variant="caption" color={palette.muted}>
-                  {durationLabel(item.startedAt, item.endedAt)}
-                </AppText>
-              </View>
-            </Card>
+              <Pressable
+                onPress={() => navigation.navigate('SessionDetail', { id: item.id })}
+                accessibilityRole="button"
+                accessibilityLabel={item.title}
+                android_ripple={{ color: palette.line }}
+                style={({ pressed }) => [styles.item, row, pressed ? styles.pressed : null]}
+              >
+                <View style={[styles.avatar, { backgroundColor: sign ? palette.tealSoft : palette.navySoft }]}>
+                  <Ionicons name={modalityIcon[item.modality]} size={22} color={sign ? palette.tealInk : palette.navyText} />
+                </View>
+                <View style={styles.flex}>
+                  <View style={[styles.itemHead, row]}>
+                    <AppText numberOfLines={1} style={[styles.flex, styles.itemTitle]}>
+                      {item.title}
+                    </AppText>
+                    <AppText variant="caption" color={palette.muted}>
+                      {timeLabel(item.startedAt, lang)}
+                    </AppText>
+                  </View>
+                  {preview ? (
+                    <AppText variant="bodySm" color={palette.muted} numberOfLines={1}>
+                      {preview}
+                    </AppText>
+                  ) : null}
+                </View>
+              </Pressable>
             </FadeIn>
           );
         }}
         ListEmptyComponent={
-          state === 'loading' ? undefined : state === 'error' ? (
+          state === 'loading' ? undefined : <View style={styles.emptyWrap}>{state === 'error' ? (
             <View style={styles.empty}>
               <EmptyState icon="cloud-offline-outline" title={t('history.loadError')} message={t('error.network')} />
               <Button title={t('common.retry')} variant="ghost" onPress={() => load('reset')} />
@@ -168,22 +168,36 @@ export default function HistoryScreen() {
               actionLabel={t('history.emptyAction')}
               onAction={() => navigation.navigate('Conversation')}
             />
-          )
+          )}</View>
         }
       />
     </SafeAreaView>
   );
 }
 
+// Rows run edge to edge, so the list has no side padding; the header and empty states keep the gutter.
+const AVATAR = 46;
 const styles = themedStyles(() => ({
   root: { flex: 1, backgroundColor: palette.canvas },
   head: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, gap: spacing.md, paddingBottom: spacing.sm },
   chips: { flexWrap: 'wrap', gap: spacing.sm },
-  list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.md },
-  sectionHead: { paddingTop: spacing.sm },
-  card: { gap: 6 },
-  cardHead: { alignItems: 'center', gap: spacing.sm + 2, marginBottom: 2 },
-  meta: { flexWrap: 'wrap', gap: spacing.md },
+  list: { paddingBottom: spacing.xxl },
+  sectionHead: { paddingTop: spacing.lg, paddingBottom: 6 },
+  item: {
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    backgroundColor: palette.surface,
+  },
+  pressed: { backgroundColor: palette.line2 },
+  avatar: { width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2, alignItems: 'center', justifyContent: 'center' },
+  itemHead: { alignItems: 'center', gap: spacing.sm },
+  itemTitle: { ...weight.semibold },
+  separator: { height: StyleSheet.hairlineWidth, backgroundColor: palette.line },
+  separatorLtr: { marginLeft: spacing.lg + AVATAR + spacing.md },
+  separatorRtl: { marginRight: spacing.lg + AVATAR + spacing.md },
+  emptyWrap: { paddingHorizontal: spacing.lg, gap: spacing.md },
   empty: { gap: spacing.md },
-  flex: { flex: 1 },
+  flex: { flex: 1, minWidth: 0 },
 }));

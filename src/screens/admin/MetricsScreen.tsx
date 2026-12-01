@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { fonts, palette, radius, spacing, themedStyles } from '../../theme';
+import { palette, radius, spacing, themedStyles, weight } from '../../theme';
 import { AppText, BrandBand, Card, Chip, ConfirmDialog, Notice, SectionLabel, Stagger, StatusPill, usePullRefresh } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
 import { useFeedback } from '../../context/FeedbackContext';
@@ -247,21 +247,21 @@ export default function MetricsScreen() {
 const styles = themedStyles(() => ({
   root: { flex: 1, backgroundColor: palette.canvas },
   versionRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: 2 },
-  big: { fontFamily: fonts.bold, fontSize: 34, lineHeight: 40, letterSpacing: -0.6, color: palette.onNavy },
+  big: { ...weight.bold, fontSize: 34, lineHeight: 40, letterSpacing: -0.6, color: palette.onNavy },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   content: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl },
   gap: { gap: spacing.sm },
   kpis: { flexDirection: 'row', gap: spacing.sm },
   kpi: { flex: 1, gap: 2, padding: spacing.md - 2 },
-  kpiValue: { fontFamily: fonts.bold, fontSize: 18, lineHeight: 24, color: palette.navyText },
+  kpiValue: { ...weight.bold, fontSize: 18, lineHeight: 24, color: palette.navyText },
   between: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  latValue: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 20, color: palette.navyText },
+  latValue: { ...weight.bold, fontSize: 14, lineHeight: 20, color: palette.navyText },
   stack: { flexDirection: 'row', height: 10, borderRadius: radius.sm, overflow: 'hidden', backgroundColor: palette.line2 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 4 },
   legendItem: { width: '50%', flexDirection: 'row', alignItems: 'center', gap: 6 },
   swatch: { width: 8, height: 8, borderRadius: 2 },
   flag: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   conf: { backgroundColor: palette.errorSoft, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 3 },
-  confText: { fontFamily: fonts.semibold, fontSize: 11, lineHeight: 14, color: palette.error },
+  confText: { ...weight.semibold, fontSize: 11, lineHeight: 14, color: palette.error },
   flex: { flex: 1, minWidth: 0 },
 }));
