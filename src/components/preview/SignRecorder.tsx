@@ -6,6 +6,7 @@ import { palette, radius, spacing, useDirection, themedStyles, weight } from '..
 import { AppText, Button, IconButton, Notice } from '../ui';
 import { StringKey, useI18n } from '../../i18n';
 import { useAuth } from '../../context/AuthContext';
+import { useFeedback } from '../../context/FeedbackContext';
 import {
   recognizeSignVideo,
   ServerStatus,
@@ -40,11 +41,14 @@ export function signErrorKey(e: unknown): StringKey {
 export function SignRecorder({ onResult, paused = false, height = 300, onOpenSettings }: SignRecorderProps) {
   const navigation = useNavigation<any>();
   const { user } = useAuth();
+  const { haptic } = useFeedback();
   const { t } = useI18n();
   const { row } = useDirection();
   const [permission, requestPermission] = useCameraPermissions();
   const camera = useRef<CameraView>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  // Set by Cancel: stopping the camera still hands back the partial clip, which must not be sent.
+  const cancelled = useRef(false);
   const [focused, setFocused] = useState(true);
   const [ready, setReady] = useState(false);
   const [facing, setFacing] = useState<CameraType>('front');
@@ -119,18 +123,27 @@ export function SignRecorder({ onResult, paused = false, height = 300, onOpenSet
   const record = async () => {
     if (!camera.current) return;
     setPhase('recording');
+    cancelled.current = false;
+    // A light tap when recording starts and another when it stops: the signer is watching their
+    // hands, not the countdown (SRS 3.1.6 haptic feedback).
+    haptic('tap');
     try {
       const video = await camera.current.recordAsync({ maxDuration: RECORD_SECONDS });
+      if (cancelled.current) return;
+      haptic('tap');
       if (!video?.uri) throw new SignApiError('bad_video', 'Nothing was recorded.');
       setPhase('processing');
       const result = await recognizeSignVideo(video.uri);
       setServer('online');
       onResult(result);
     } catch (e) {
+      // Some devices throw when a recording is stopped early; after Cancel that is not an error.
+      if (cancelled.current) return;
       if (e instanceof SignApiError && e.code === 'server_down') setServer('server_down');
       else if (e instanceof SignApiError && e.code === 'server_starting') setServer('starting');
       else if (e instanceof SignApiError && (e.code === 'unreachable' || e.code === 'timeout')) setServer('unreachable');
       setError(signErrorKey(e));
+      haptic('error');
     } finally {
       setPhase('idle');
     }
@@ -152,7 +165,10 @@ export function SignRecorder({ onResult, paused = false, height = 300, onOpenSet
 
   const cancel = () => {
     clearTimers();
-    if (phase === 'recording') camera.current?.stopRecording();
+    if (phase === 'recording') {
+      cancelled.current = true;
+      camera.current?.stopRecording();
+    }
     setPhase('idle');
   };
 

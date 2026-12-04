@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { palette, radius, spacing, useDirection, themedStyles, weight } from '../../theme';
 import { AppText, Chip, Notice } from '../ui';
 import { useI18n } from '../../i18n';
+import { useFeedback } from '../../context/FeedbackContext';
 import { signName } from '../../services/preview/aiEngine';
 import { SignGuess } from '../../services/recognition/signApi';
 import { SignRecorder } from './SignRecorder';
@@ -18,6 +19,7 @@ interface SignCameraSheetProps {
 // Bottom sheet with the camera, for signing one message inside the conversation.
 export function SignCameraSheet({ visible, onClose, onSign }: SignCameraSheetProps) {
   const { t, lang } = useI18n();
+  const { haptic } = useFeedback();
   const { row } = useDirection();
   const insets = useSafeAreaInsets();
   // About half the screen (was a fixed 280), leaving room in the sheet for the title and Record button.
@@ -58,8 +60,14 @@ export function SignCameraSheet({ visible, onClose, onSign }: SignCameraSheetPro
                 height={cameraHeight}
                 onOpenSettings={onClose}
                 onResult={({ guesses, accepted }) => {
-                  if (accepted) accept(guesses[0]);
-                  else setUnclear(guesses);
+                  // Same feel as Sign to text: success when the sign is taken, warning to sign again (SRS EUC3).
+                  if (accepted) {
+                    haptic('success');
+                    accept(guesses[0]);
+                  } else {
+                    haptic('warning');
+                    setUnclear(guesses);
+                  }
                 }}
               />
             ) : null}

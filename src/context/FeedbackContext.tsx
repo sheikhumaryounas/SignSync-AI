@@ -18,20 +18,52 @@ export interface FeedbackEvent {
 
 export type FeedbackChannel = 'visual' | 'audio' | 'haptic';
 
+/**
+ * tap: recording started or stopped. success: a sign was accepted or a translation is ready.
+ * warning: a sign was not accepted, or some words cannot be signed. error: something failed.
+ * message: the other person in a conversation said or typed something.
+ */
+export type HapticKind = 'tap' | 'success' | 'warning' | 'error' | 'message';
+
 interface FeedbackValue {
   /** One call fans out to every channel the user has on (SRS 3.1.6, EUC3). */
   notify: (event: FeedbackEvent) => void;
+  /**
+   * Vibration only, for moments that already show or say something on screen (a new chat
+   * bubble, the repeat prompt). Does nothing when the user has haptic feedback off.
+   */
+  haptic: (kind: HapticKind) => void;
   /** Plays a single channel, used when the user switches it on in Preferences. */
   preview: (channel: FeedbackChannel, message: string) => void;
 }
 
 const FeedbackContext = createContext<FeedbackValue | undefined>(undefined);
 
-const hapticFor: Record<NoticeTone, Haptics.NotificationFeedbackType> = {
-  success: Haptics.NotificationFeedbackType.Success,
-  info: Haptics.NotificationFeedbackType.Success,
-  warning: Haptics.NotificationFeedbackType.Warning,
-  error: Haptics.NotificationFeedbackType.Error,
+// Each kind feels different, so a user who cannot see or hear the phone can tell them apart.
+function vibrate(kind: HapticKind) {
+  const done = (p: Promise<void>) => p.catch(() => undefined); // no haptics on web or some devices
+  switch (kind) {
+    case 'tap':
+      return done(Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light));
+    case 'success':
+      return done(Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success));
+    case 'warning':
+      return done(Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning));
+    case 'error':
+      return done(Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error));
+    case 'message':
+      // Two firm knocks, unlike any of the others.
+      done(Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy));
+      setTimeout(() => done(Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy)), 160);
+  }
+}
+
+// An info notice is neither good nor bad news: a light tap, not the success pattern.
+const hapticFor: Record<NoticeTone, HapticKind> = {
+  success: 'success',
+  info: 'tap',
+  warning: 'warning',
+  error: 'error',
 };
 
 export function FeedbackProvider({ children }: { children: React.ReactNode }) {
@@ -76,10 +108,14 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
       const p = prefsRef.current;
       if (p.visualFeedback) showToast(event);
       if (p.audioFeedback) speak(event.speak ?? event.message);
-      if (p.hapticFeedback) Haptics.notificationAsync(hapticFor[event.tone]).catch(() => undefined);
+      if (p.hapticFeedback) vibrate(hapticFor[event.tone]);
     },
     [showToast, speak]
   );
+
+  const haptic = useCallback((kind: HapticKind) => {
+    if (prefsRef.current.hapticFeedback) vibrate(kind);
+  }, []);
 
   const preview = useCallback(
     (channel: FeedbackChannel, message: string) => {
@@ -90,7 +126,7 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
     [showToast, speak]
   );
 
-  const value = useMemo(() => ({ notify, preview }), [notify, preview]);
+  const value = useMemo(() => ({ notify, haptic, preview }), [notify, haptic, preview]);
 
   return (
     <FeedbackContext.Provider value={value}>

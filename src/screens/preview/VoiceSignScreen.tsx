@@ -21,7 +21,7 @@ type SpeechLanguage = 'ur' | 'en';
 
 export default function VoiceSignScreen({ navigation }: Props) {
   const { preferences, addSession } = usePreview();
-  const { notify } = useFeedback();
+  const { notify, haptic } = useFeedback();
   const { t, lang } = useI18n();
   const { row } = useDirection();
   const openedAt = useRef(Date.now());
@@ -49,8 +49,11 @@ export default function VoiceSignScreen({ navigation }: Props) {
     setListening(true);
     timer.current = setTimeout(() => {
       const sample = quickPhrases[Math.floor(Math.random() * quickPhrases.length)];
-      setText(speechLanguage === 'ur' ? sample.ur : sample.en);
+      const heard = speechLanguage === 'ur' ? sample.ur : sample.en;
+      setText(heard);
       setListening(false);
+      // The signs are ready for the Deaf user; a warning if some words cannot be signed (SRS 3.2.5).
+      haptic(mapTextToSignSequence(heard).unsupportedWords.length ? 'warning' : 'success');
     }, 2200);
   };
 

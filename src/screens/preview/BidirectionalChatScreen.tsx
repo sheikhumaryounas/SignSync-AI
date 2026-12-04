@@ -39,7 +39,7 @@ const SAMPLE_SPEECH = {
 
 export default function BidirectionalChatScreen() {
   const { preferences, vocabulary, addSession, speakText } = usePreview();
-  const { notify } = useFeedback();
+  const { notify, haptic } = useFeedback();
   const { t, lang } = useI18n();
   const { row, start, end, isRTL } = useDirection();
   const openedAt = useRef(Date.now());
@@ -79,6 +79,8 @@ export default function BidirectionalChatScreen() {
     const text = draft.trim();
     if (!text) return;
     addTurn({ side: 'speaker', textUrdu: text, textEnglish: text });
+    // The signer may be looking away: a knock tells them the other person has written.
+    haptic('message');
     const { supportedSigns } = mapTextToSignSequence(text);
     if (supportedSigns.length > 0) setGuideSigns(supportedSigns);
     setDraft('');
@@ -90,6 +92,7 @@ export default function BidirectionalChatScreen() {
     timers.current.push(
       setTimeout(() => {
         addTurn({ side: 'speaker', textUrdu: SAMPLE_SPEECH.ur, textEnglish: SAMPLE_SPEECH.en });
+        haptic('message');
         setGuideSigns(mapTextToSignSequence(SAMPLE_SPEECH.en).supportedSigns);
         setStatus('idle');
       }, 1800)

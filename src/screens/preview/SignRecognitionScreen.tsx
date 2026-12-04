@@ -20,7 +20,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'SignRecognition'>;
 
 export default function SignRecognitionScreen({ navigation }: Props) {
   const { preferences, addSession, speakText, isSpeaking, stopSpeaking } = usePreview();
-  const { notify } = useFeedback();
+  const { notify, haptic } = useFeedback();
   const { t, lang } = useI18n();
   const { row } = useDirection();
   // The camera takes about half the screen (was a fixed 300): the signer must fit head, shoulders and
@@ -58,8 +58,11 @@ export default function SignRecognitionScreen({ navigation }: Props) {
   // An answer the server did not accept never becomes output: the signer is asked to sign again.
   const onResult = ({ guesses, processingMs, accepted }: SignResult) => {
     setLastMs(processingMs);
-    if (!accepted) setUnclear(guesses);
-    else accept(guesses[0], guesses.slice(1));
+    if (!accepted) {
+      // The repeat prompt is a popup the signer may not be looking at: a warning they can feel (SRS EUC3).
+      haptic('warning');
+      setUnclear(guesses);
+    } else accept(guesses[0], guesses.slice(1));
   };
 
   const clear = () => {
