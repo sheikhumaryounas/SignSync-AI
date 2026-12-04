@@ -19,6 +19,8 @@ export interface VocabularyApi {
   create(accessToken: string, input: VocabInput): Promise<VocabEntry>;
   update(accessToken: string, id: string, input: VocabInput): Promise<VocabEntry>;
   setStatus(accessToken: string, id: string, status: VocabStatus): Promise<VocabEntry>;
+  /** Queues an active sign for the next training run (SRS EUC9 step 5) without taking it out of use. */
+  queueForTraining(accessToken: string, id: string): Promise<VocabEntry>;
   listSamples(accessToken: string, id: string): Promise<DatasetSample[]>;
   addSample(accessToken: string, id: string, sample: NewSample): Promise<DatasetSample>;
 }

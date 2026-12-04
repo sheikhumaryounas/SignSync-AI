@@ -99,6 +99,7 @@ export default function VocabularyScreen() {
               </View>
               <AppText variant="caption" numberOfLines={1}>
                 {t(`cat.${item.category}` as StringKey)} · {item.clipCount === 1 ? t('vocab.oneClip') : t('vocab.clips', { n: item.clipCount })}
+                {item.retrainQueuedAt ? ` · ${t('vocab.queued')}` : ''}
               </AppText>
             </View>
             <StatusPill label={t(`status.${item.status}` as StringKey)} tone={statusTone[item.status]} />

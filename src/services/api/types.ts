@@ -11,6 +11,8 @@ export interface ProfileUpdate {
   email: string;
   /** A data: URI for a new photo, null to remove it, undefined to leave it as is. */
   avatarUrl?: string | null;
+  /** Required to change the sign-in email: whoever holds the phone must still know the password. */
+  currentPassword?: string;
 }
 
 export type SelfRegisterRole = Exclude<UserRole, 'admin'>;
@@ -18,6 +20,8 @@ export type SelfRegisterRole = Exclude<UserRole, 'admin'>;
 export interface RegisterInput {
   name: string;
   email: string;
+  /** Optional (SRS 3.2.1 "email/phone"); stored as +<country><number>, e.g. +923001234567. */
+  phone?: string;
   password: string;
   role: SelfRegisterRole;
   outputLanguage: OutputLanguage;
@@ -117,6 +121,8 @@ export interface VocabEntry {
   status: VocabStatus;
   clipCount: number;
   updatedAt: string;
+  /** An active sign marked for the next training run. It stays active and recognised meanwhile. */
+  retrainQueuedAt?: string;
 }
 
 export interface VocabInput {
@@ -132,6 +138,8 @@ export interface NewSample {
   mimeType: string;
   source: 'project' | 'public_dataset';
   consentRecorded: boolean;
+  /** Where the clip itself is kept (the app's documents folder in the mock; the dataset store later). */
+  fileUri?: string;
 }
 
 export interface DatasetSample extends NewSample {
@@ -147,6 +155,8 @@ export interface ModelVersion {
   version: string;
   status: 'production' | 'staging' | 'deprecated';
   releasedAt: string;
+  /** The model id the recognition server reports for this version, e.g. "asl20_conformer_face". */
+  serverModel?: string;
 }
 
 /** Averages over real recognitions in the chosen period. */
@@ -196,6 +206,7 @@ export interface EvaluationResults {
 export interface EvaluationInput extends Omit<EvaluationResults, 'updatedAt' | 'updatedBy'> {
   version: string;
   releasedAt: string;
+  serverModel?: string;
 }
 
 export interface MetricsSummary {

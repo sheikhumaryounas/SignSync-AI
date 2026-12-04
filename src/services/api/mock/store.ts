@@ -64,7 +64,8 @@ export async function recognitionThreshold(): Promise<number | undefined> {
 
 export const AUDIT_KEY = 'signsync.mock.audit.v1';
 
-export const SECURITY_ACTIONS = new Set(['access_denied', 'login_failed', 'login_locked', 'login_blocked']);
+// history_corrupt: damaged history records were skipped (SRS EUC8 exception 2), an integrity incident.
+export const SECURITY_ACTIONS = new Set(['access_denied', 'login_failed', 'login_locked', 'login_blocked', 'history_corrupt']);
 export const USER_ACTIONS = new Set(['user_signup', 'user_login', 'profile_update']);
 
 // Retention. Security events and admin changes (SRS EUC9 rule 3) are kept for a year; dashboard

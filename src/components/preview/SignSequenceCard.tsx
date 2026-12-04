@@ -6,7 +6,8 @@ import { AppText, Card, Chip, Notice } from '../ui';
 import { useI18n } from '../../i18n';
 import { signName } from '../../services/preview/aiEngine';
 
-// What a sentence turned into: the signs in order, plus any words that must be fingerspelled.
+// What a sentence turned into: the signs in order, and the words that have no sign. Nothing is
+// fingerspelled yet, so those words are flagged as not signed (SRS EUC6 rule 1, 3.2.5).
 export function SignSequenceCard({ signs, unsupportedWords }: { signs: SignVocabularyItem[]; unsupportedWords: string[] }) {
   const { t, lang } = useI18n();
   const { row } = useDirection();
@@ -22,12 +23,17 @@ export function SignSequenceCard({ signs, unsupportedWords }: { signs: SignVocab
             <Chip key={sign.id} label={`${i + 1}. ${signName(sign, lang)}`} tone="teal" />
           ))}
         </View>
+      ) : unsupportedWords.length > 0 ? (
+        // SRS EUC2 exception 3: nothing in the message can be signed.
+        <Notice tone="warning" message={t('map.cannotSign')} />
       ) : (
         <AppText variant="bodySm" color={palette.ink2}>
           {t('map.none')}
         </AppText>
       )}
-      {unsupportedWords.length > 0 ? <Notice message={t('map.fingerspell', { words: unsupportedWords.join(lang === 'ur' ? '، ' : ', ') })} /> : null}
+      {signs.length > 0 && unsupportedWords.length > 0 ? (
+        <Notice tone="warning" message={t('map.unsupported', { words: unsupportedWords.join(lang === 'ur' ? '، ' : ', ') })} />
+      ) : null}
     </Card>
   );
 }

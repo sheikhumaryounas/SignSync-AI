@@ -1,13 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { palette, spacing, themedStyles } from '../../theme';
-import { AppText, Card, StatusPill } from '../../components/ui';
+import { AppText, Card, Notice, StatusPill } from '../../components/ui';
 import { useI18n } from '../../i18n';
 import { fetchModelInfo, ModelInfo } from '../../services/recognition/signApi';
+import { ModelVersion } from '../../services/api';
 
 // Which sign model the recognition server is running right now, and whether it is reachable
 // (server/model_info.json). Accuracy is shown once, in the test results the admins keep up to date.
-export function DeployedModelCard({ refreshKey }: { refreshKey?: number }) {
+export function DeployedModelCard({ refreshKey, production }: { refreshKey?: number; production?: ModelVersion }) {
   const { t } = useI18n();
   const [info, setInfo] = useState<ModelInfo | null>(null);
   const [offline, setOffline] = useState(false);
@@ -39,7 +40,12 @@ export function DeployedModelCard({ refreshKey }: { refreshKey?: number }) {
           <View style={styles.gapXs}>
             <AppText variant="heading">{info.name}</AppText>
             <AppText variant="caption">{info.trainedOn}</AppText>
+            {info.id ? <AppText variant="caption">{t('model.id', { id: info.id })}</AppText> : null}
           </View>
+          {/* The dashboard's production results must belong to the model the server actually runs. */}
+          {info.id && production?.serverModel && production.serverModel !== info.id ? (
+            <Notice tone="warning" message={t('model.mismatch', { version: production.version, expected: production.serverModel, running: info.id })} />
+          ) : null}
         </>
       ) : null}
     </Card>

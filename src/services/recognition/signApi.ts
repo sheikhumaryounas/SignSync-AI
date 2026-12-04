@@ -172,6 +172,8 @@ export async function testSignServer(url: string): Promise<boolean> {
 }
 
 export interface ModelInfo {
+  /** The model the server runs, e.g. "asl20_conformer_face". Missing from older servers. */
+  id?: string;
   name: string;
   language: string;
   testAccuracy: number;
@@ -237,7 +239,23 @@ export async function recognizeSignVideo(uri: string): Promise<SignResult> {
   if (threshold !== undefined) form.append('min_confidence', String(threshold));
 
   const started = Date.now();
-  const { status, body } = await postForm('/recognize', form);
+  // SRS 3.3.2: a failed call is retried once before the signer sees an error. Only failures a
+  // second try can fix: a dropped connection or a server error. A timeout is not retried (the
+  // signer would wait twice as long), nor are answers about the clip itself (no hands, bad video).
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  let res: { status: number; body: any };
+  try {
+    res = await postForm('/recognize', form);
+    if (res.status >= 500 && res.body?.error?.code !== 'server_starting') {
+      await wait(800);
+      res = await postForm('/recognize', form);
+    }
+  } catch (e) {
+    if (!(e instanceof SignApiError && e.code === 'unreachable')) throw e;
+    await wait(800);
+    res = await postForm('/recognize', form);
+  }
+  const { status, body } = res;
   if (status < 200 || status >= 300) {
     const code = body?.error?.code as SignErrorCode | undefined;
     const known: SignErrorCode[] = ['no_hands', 'no_body', 'bad_video', 'too_large', 'server_down', 'server_starting'];

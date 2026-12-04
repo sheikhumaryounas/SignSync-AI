@@ -48,6 +48,8 @@ export default function UpdateResultsScreen({ navigation, route }: Props) {
   const [current, setCurrent] = useState<ModelVersion | null>(null);
   const [version, setVersion] = useState('');
   const [releasedAt, setReleasedAt] = useState(today());
+  // The model id the recognition server reports for this version (shown on the Deployed model card).
+  const [serverModel, setServerModel] = useState('');
   const [signers, setSigners] = useState('');
   const [train, setTrain] = useState('');
   const [val, setVal] = useState('');
@@ -75,6 +77,7 @@ export default function UpdateResultsScreen({ navigation, route }: Props) {
         const { results } = await api.metrics.summary(accessToken, base.id, 30, { audit: false });
         setCurrent(base);
         fill(results);
+        setServerModel(base.serverModel ?? '');
         if (editId) {
           setVersion(base.version);
           setReleasedAt(base.releasedAt);
@@ -155,6 +158,7 @@ export default function UpdateResultsScreen({ navigation, route }: Props) {
     const input: EvaluationInput = {
       version: version.trim(),
       releasedAt: releasedAt.trim(),
+      serverModel: serverModel.trim() || undefined,
       ...overall,
       trainAccuracy: extra[0],
       valAccuracy: extra[1],
@@ -203,6 +207,16 @@ export default function UpdateResultsScreen({ navigation, route }: Props) {
         placeholder={t('results.versionHint')}
         error={showErrors && !version.trim() ? t('results.invalid') : undefined}
         maxLength={60}
+        raised
+      />
+      <Input
+        label={t('results.serverModel')}
+        value={serverModel}
+        onChangeText={setServerModel}
+        hint={t('results.serverModelHint')}
+        autoCapitalize="none"
+        autoCorrect={false}
+        maxLength={80}
         raised
       />
       <Input label={t('results.date')} value={releasedAt} onChangeText={setReleasedAt} keyboardType="numbers-and-punctuation" maxLength={10} raised />

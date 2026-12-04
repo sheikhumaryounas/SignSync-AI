@@ -16,6 +16,7 @@ import {
   validateEmail,
   validateName,
   validatePassword,
+  validatePhone,
 } from '../../services/api';
 import { AuthHeader } from './AuthHeader';
 
@@ -34,10 +35,12 @@ export default function RegisterScreen({ navigation }: Props) {
   const [step, setStep] = useState<1 | 2>(1);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  // Optional: SRS 3.2.1 lets an account be reached by email or phone.
+  const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<SelfRegisterRole>('deaf_mute');
   const [outputLanguage, setOutputLanguage] = useState<OutputLanguage>('bilingual');
-  const [errors, setErrors] = useState<{ name?: string; email?: string; password?: string; submit?: string }>({});
+  const [errors, setErrors] = useState<{ name?: string; email?: string; phone?: string; password?: string; submit?: string }>({});
   const [emailTaken, setEmailTaken] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -57,24 +60,25 @@ export default function RegisterScreen({ navigation }: Props) {
     const next = {
       name: msg(validateName(name)),
       email: msg(validateEmail(email)),
+      phone: phone.trim() ? msg(validatePhone(phone)) : undefined,
       password: msg(validatePassword(password)),
     };
     setErrors(next);
     setEmailTaken(false);
-    if (!next.name && !next.email && !next.password) setStep(2);
+    if (!next.name && !next.email && !next.phone && !next.password) setStep(2);
   };
 
   const onCreate = async () => {
     setSubmitting(true);
     setErrors({});
     try {
-      await auth.register({ name: name.trim().replace(/\s+/g, ' '), email: email.trim(), password, role, outputLanguage });
+      await auth.register({ name: name.trim().replace(/\s+/g, ' '), email: email.trim(), phone: phone.trim() || undefined, password, role, outputLanguage });
     } catch (e) {
       setSubmitting(false);
       // EUC5 alt-flow 2.2: a registered email sends the user back with a Sign in option.
       if (e instanceof ApiError && (e.code === 'email_taken' || e.code === 'validation')) {
         setEmailTaken(e.code === 'email_taken');
-        const field = e.code === 'email_taken' ? 'email' : (e.details?.field as 'name' | 'email' | 'password');
+        const field = e.code === 'email_taken' ? 'email' : (e.details?.field as 'name' | 'email' | 'phone' | 'password');
         setErrors({ [field ?? 'email']: apiErrorText(e, t) });
         setStep(1);
       } else {
@@ -90,7 +94,7 @@ export default function RegisterScreen({ navigation }: Props) {
   const strengthText = passwordCode ? t(`error.${passwordCode}` as StringKey) : t(`register.strength${strength}` as StringKey);
 
   // Check a field once the user leaves it, but only if they typed something.
-  const checkOnBlur = (field: 'name' | 'email', code: string | null, value: string) => {
+  const checkOnBlur = (field: 'name' | 'email' | 'phone', code: string | null, value: string) => {
     if (value.trim()) setErrors((e) => ({ ...e, [field]: msg(code) }));
   };
 
@@ -169,6 +173,23 @@ export default function RegisterScreen({ navigation }: Props) {
             </Pressable>
           ) : null}
         </View>
+        <Input
+          label={t('register.phone')}
+          icon="call-outline"
+          value={phone}
+          onChangeText={(v) => {
+            setPhone(v);
+            setErrors((e) => ({ ...e, phone: undefined }));
+          }}
+          onBlur={() => checkOnBlur('phone', validatePhone(phone), phone)}
+          error={errors.phone}
+          hint={errors.phone ? undefined : t('register.phoneHint')}
+          keyboardType="phone-pad"
+          autoComplete="tel"
+          textContentType="telephoneNumber"
+          maxLength={20}
+          returnKeyType="next"
+        />
         <View style={styles.gapSm}>
           <Input
             label={t('common.password')}
@@ -227,7 +248,7 @@ export default function RegisterScreen({ navigation }: Props) {
               key={r.role}
               onPress={() => setRole(r.role)}
               accessibilityRole="radio"
-              accessibilityState={{ selected: on }}
+              accessibilityState={{ checked: on, selected: on }}
               accessibilityLabel={`${t(r.title)}, ${t(r.who)}. ${t(r.defaults)}`}
               style={[styles.role, row, on ? styles.roleOn : null]}
             >

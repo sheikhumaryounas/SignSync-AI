@@ -12,7 +12,7 @@ import { HeaderBar } from '../../components/preview/HeaderBar';
 import { SignAvatarComponent } from '../../components/preview/SignAvatarComponent';
 import { SignSequenceCard } from '../../components/preview/SignSequenceCard';
 import { AudioWaveformVisualizer } from '../../components/preview/AudioWaveformVisualizer';
-import { mapTextToSignSequence, signNameEn } from '../../services/preview/aiEngine';
+import { bilingualText, mapTextToSignSequence, signNameEn } from '../../services/preview/aiEngine';
 import { quickPhrases } from '../../services/preview/mockData';
 import { isUrduText } from '../../utils/format';
 
@@ -68,8 +68,9 @@ export default function VoiceSignScreen({ navigation }: Props) {
       title: `${t('home.modeSpeak')}: ${input.slice(0, 24)}`,
       modality: 'speech_to_sign',
       inputText: input,
-      outputTextUrdu: input,
-      outputTextEnglish: input,
+      // The text in its own language, the meaning of its signs in the other (SRS 3.2.4).
+      outputTextUrdu: bilingualText(input).urdu,
+      outputTextEnglish: bilingualText(input).english,
       signSequence: supportedSigns.map(signNameEn),
       averageConfidence: 1,
       duration: `${Math.max(1, Math.round((Date.now() - openedAt.current) / 1000))}s`,

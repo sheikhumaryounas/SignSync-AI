@@ -116,7 +116,8 @@ export const SignAvatarComponent: React.FC<{ signs: SignVocabularyItem[] }> = ({
   const { speakText, stopSpeaking, isSpeaking, preferences } = usePreview();
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(true);
-  const [speed, setSpeed] = useState<Speed>(preferences.avatarSpeed === 1 ? '1' : '1');
+  // Starts at the saved speed (0.5, 1 or 1.5); anything else falls back to normal.
+  const [speed, setSpeed] = useState<Speed>(() => SPEEDS.find((s) => Number(s) === preferences.avatarSpeed) ?? '1');
   const [phase, setPhase] = useState(0);
   const [reduceMotion, setReduceMotion] = useState(false);
 

@@ -12,8 +12,11 @@ import { useThemeMode } from './ThemeContext';
 export interface FeedbackEvent {
   tone: NoticeTone;
   message: string;
-  /** Spoken text when it should differ from the banner (shorter, or without symbols). */
-  speak?: string;
+  /**
+   * Spoken text when it should differ from the banner (shorter, or without symbols).
+   * false: the screen speaks for itself (for example the whole sentence), so notify() stays quiet.
+   */
+  speak?: string | false;
 }
 
 export type FeedbackChannel = 'visual' | 'audio' | 'haptic';
@@ -106,8 +109,9 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
   const notify = useCallback(
     (event: FeedbackEvent) => {
       const p = prefsRef.current;
-      if (p.visualFeedback) showToast(event);
-      if (p.audioFeedback) speak(event.speak ?? event.message);
+      // Errors and warnings are always shown: a vibration alone cannot say what went wrong.
+      if (p.visualFeedback || event.tone === 'error' || event.tone === 'warning') showToast(event);
+      if (p.audioFeedback && event.speak !== false) speak(event.speak ?? event.message);
       if (p.hapticFeedback) vibrate(hapticFor[event.tone]);
     },
     [showToast, speak]

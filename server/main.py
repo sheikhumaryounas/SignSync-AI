@@ -71,7 +71,8 @@ def health():
 
 @app.get("/model")
 def model():
-    return MODEL_INFO
+    # The id lets the admin dashboard check that its production results belong to this model.
+    return {**MODEL_INFO, "id": MODEL_ID}
 
 
 # A plain def runs in FastAPI's thread pool, so a slow clip does not block other requests.

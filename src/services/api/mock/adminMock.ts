@@ -142,6 +142,19 @@ export const mockVocabulary: VocabularyApi = {
     return updated;
   },
 
+  async queueForTraining(token, id) {
+    await delay();
+    const uid = await requireAdmin(token);
+    const list = await loadVocab();
+    const current = list.find((v) => v.id === id);
+    if (!current) throw new ApiError('not_found', 'This sign no longer exists.');
+    const now = new Date().toISOString();
+    const updated = { ...current, retrainQueuedAt: now, updatedAt: now };
+    await writeJson(VOCAB_KEY, list.map((v) => (v.id === id ? updated : v)));
+    await audit(uid, 'vocab_queued', 'gesture_vocabulary', id);
+    return updated;
+  },
+
   async listSamples(token, id) {
     await delay(200);
     await requireAdmin(token);
@@ -304,18 +317,19 @@ export const mockMetrics: MetricsApi = {
     const clash = store.versions.find((v) => v.id !== versionId && v.version.toLowerCase() === name.toLowerCase());
     if (clash) throw new ApiError('duplicate', `"${clash.version}" already exists.`, { field: 'version', validation: clash.id });
 
-    const { version: _v, releasedAt, ...figures } = input;
+    const { version: _v, releasedAt, serverModel: rawModel, ...figures } = input;
+    const serverModel = rawModel?.trim() || undefined;
     const results: EvaluationResults = { ...figures, updatedAt: new Date().toISOString(), updatedBy: await nameOf(uid) };
 
     let saved: ModelVersion;
     if (versionId) {
       const current = store.versions.find((v) => v.id === versionId);
       if (!current) throw new ApiError('not_found', 'Unknown model version.');
-      saved = { ...current, version: name, releasedAt };
+      saved = { ...current, version: name, releasedAt, serverModel };
       store.versions = store.versions.map((v) => (v.id === versionId ? saved : v));
     } else {
       // The new results become production; the previous production version is kept for comparison.
-      saved = { id: newId('mv'), version: name, status: 'production', releasedAt };
+      saved = { id: newId('mv'), version: name, status: 'production', releasedAt, serverModel };
       store.versions = [saved, ...store.versions.map((v) => (v.status === 'production' ? { ...v, status: 'deprecated' as const } : v))];
     }
     store.results[saved.id] = results;
@@ -330,7 +344,15 @@ export const mockMetrics: MetricsApi = {
 const SECURITY = SECURITY_ACTIONS;
 const USER = USER_ACTIONS;
 const categoryOf = (action: string): AuditCategory =>
-  SECURITY.has(action) ? 'security' : USER.has(action) ? 'user' : action === 'metrics_view' ? 'view' : 'change';
+  action === 'repeated_failures'
+    ? 'recognition'
+    : SECURITY.has(action)
+      ? 'security'
+      : USER.has(action)
+        ? 'user'
+        : action === 'metrics_view'
+          ? 'view'
+          : 'change';
 
 // The stored log keeps ids; the admin reads names. Each entry is resolved against the
 // accounts, the vocabulary, the model versions and the recognition log.

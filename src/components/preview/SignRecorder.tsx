@@ -30,6 +30,19 @@ interface SignRecorderProps {
   /** Pauses the camera (e.g. while a dialog is open). */
   paused?: boolean;
   height?: number;
+  /**
+   * Starts the countdown by itself once the camera and the server are ready, for a camera the
+   * user opened by tapping Record. Once per mount: remount (a new key) to record again.
+   */
+  autoStart?: boolean;
+  /**
+   * Full-screen layout: the camera fills its parent edge to edge and every control floats over
+   * it. insets keeps the controls clear of the status bar and the home indicator; topRight adds
+   * a control (e.g. Close) next to the camera switch.
+   */
+  fill?: boolean;
+  insets?: { top: number; bottom: number };
+  topRight?: React.ReactNode;
 }
 
 export function signErrorKey(e: unknown): StringKey {
@@ -38,9 +51,19 @@ export function signErrorKey(e: unknown): StringKey {
 }
 
 // Records one sign with the camera and sends it to the recognition server.
-export function SignRecorder({ onResult, paused = false, height = 300, onOpenSettings }: SignRecorderProps) {
+export function SignRecorder({
+  onResult,
+  paused = false,
+  height = 300,
+  onOpenSettings,
+  autoStart = false,
+  fill = false,
+  insets = { top: 0, bottom: 0 },
+  topRight,
+}: SignRecorderProps) {
   const navigation = useNavigation<any>();
   const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const { haptic } = useFeedback();
   const { t } = useI18n();
   const { row } = useDirection();
@@ -55,6 +78,8 @@ export function SignRecorder({ onResult, paused = false, height = 300, onOpenSet
   const [phase, setPhase] = useState<Phase>('idle');
   const [count, setCount] = useState(COUNTDOWN_SECONDS);
   const [error, setError] = useState<StringKey>();
+  // After the first recording the button says "Record again".
+  const [recordedOnce, setRecordedOnce] = useState(false);
   const [server, setServer] = useState<ServerStatus | null>(null);
   const offline = server === 'unreachable' || server === 'server_down';
   const starting = server === 'starting';
@@ -131,6 +156,7 @@ export function SignRecorder({ onResult, paused = false, height = 300, onOpenSet
       const video = await camera.current.recordAsync({ maxDuration: RECORD_SECONDS });
       if (cancelled.current) return;
       haptic('tap');
+      setRecordedOnce(true);
       if (!video?.uri) throw new SignApiError('bad_video', 'Nothing was recorded.');
       setPhase('processing');
       const result = await recognizeSignVideo(video.uri);
@@ -162,6 +188,16 @@ export function SignRecorder({ onResult, paused = false, height = 300, onOpenSet
       );
     }
   };
+
+  // The user already tapped Record to open this camera: start as soon as recording can work.
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (!autoStart || autoStarted.current || paused) return;
+    if (ready && phase === 'idle' && server === 'online') {
+      autoStarted.current = true;
+      start();
+    }
+  });
 
   const cancel = () => {
     clearTimers();
@@ -213,9 +249,18 @@ export function SignRecorder({ onResult, paused = false, height = 300, onOpenSet
           ? t('signApi.processing')
           : t('signApi.live');
 
+  const framingHint =
+    phase === 'idle' ? (
+      <View style={fill ? styles.hintInline : styles.hint} pointerEvents="none">
+        <AppText style={styles.hintText} align="center">
+          {t('signApi.framing')}
+        </AppText>
+      </View>
+    ) : null;
+
   return (
-    <View style={styles.wrap}>
-      <View style={[styles.frame, { height }]}>
+    <View style={fill ? styles.fillWrap : styles.wrap}>
+      <View style={fill ? styles.fillFrame : [styles.frame, { height }]}>
         {focused && !paused ? (
           <CameraView
             ref={camera}
@@ -228,16 +273,19 @@ export function SignRecorder({ onResult, paused = false, height = 300, onOpenSet
           />
         ) : null}
 
-        <View style={[styles.top, row]}>
+        <View style={[styles.top, row, fill ? { paddingTop: insets.top + spacing.sm } : null]}>
           <View style={[styles.tag, phase === 'recording' ? styles.tagRecording : null]}>
             <AppText style={styles.tagText}>{status}</AppText>
           </View>
-          <IconButton
-            icon="camera-reverse-outline"
-            tone="glass"
-            accessibilityLabel={t('signApi.flip')}
-            onPress={busy ? undefined : () => setFacing((f) => (f === 'front' ? 'back' : 'front'))}
-          />
+          <View style={[styles.topActions, row]}>
+            <IconButton
+              icon="camera-reverse-outline"
+              tone="glass"
+              accessibilityLabel={t('signApi.flip')}
+              onPress={busy ? undefined : () => setFacing((f) => (f === 'front' ? 'back' : 'front'))}
+            />
+            {topRight}
+          </View>
         </View>
 
         {phase === 'countdown' ? (
@@ -254,17 +302,22 @@ export function SignRecorder({ onResult, paused = false, height = 300, onOpenSet
           </View>
         ) : null}
 
-        {phase === 'idle' ? (
-          <View style={styles.hint} pointerEvents="none">
-            <AppText style={styles.hintText} align="center">
-              {t('signApi.framing')}
-            </AppText>
-          </View>
-        ) : null}
+        {fill ? null : framingHint}
       </View>
 
-      {starting ? <Notice tone="info" message={t('signApi.server_starting')} /> : null}
-      {offline ? (
+      {/* In full screen everything below floats over the bottom of the camera. */}
+      <View style={fill ? [styles.overlay, { paddingBottom: insets.bottom + spacing.md }] : styles.wrap}>
+      {fill ? framingHint : null}
+      {/* Users get a plain message; the technical details and the server address are for admins,
+          who run the server (the address setting is in admin Settings). */}
+      {starting ? <Notice tone="info" message={t(isAdmin ? 'signApi.server_starting' : 'signApi.userStarting')} /> : null}
+      {offline && !isAdmin ? (
+        <View style={styles.gap}>
+          <Notice tone="warning" message={t('signApi.userOffline')} />
+          <Button title={t('signApi.checkAgain')} variant="ghost" onPress={checkServer} />
+        </View>
+      ) : null}
+      {offline && isAdmin ? (
         <View style={styles.gap}>
           <Notice
             tone="warning"
@@ -277,7 +330,7 @@ export function SignRecorder({ onResult, paused = false, height = 300, onOpenSet
             }
           />
           {signApiLastFailure() ? (
-            <AppText variant="caption" selectable>
+            <AppText variant="caption" selectable color={fill ? palette.white : undefined}>
               {t('signApi.detail', { detail: signApiLastFailure()! })}
             </AppText>
           ) : null}
@@ -288,24 +341,36 @@ export function SignRecorder({ onResult, paused = false, height = 300, onOpenSet
         </View>
       ) : null}
       {error && !offline && !starting ? <Notice tone="error" message={t(error)} /> : null}
+      {/* Record stays off until the camera is ready; say so instead of a silent grey button. */}
+      {!ready && !offline && !starting && !paused && phase === 'idle' ? (
+        <AppText variant="caption" align="center" color={fill ? palette.white : undefined}>
+          {t('signApi.cameraStarting')}
+        </AppText>
+      ) : null}
 
       {phase === 'countdown' || phase === 'recording' ? (
         <Button title={t('common.cancel')} variant="ghost" onPress={cancel} />
       ) : (
         <Button
-          title={t('signApi.record')}
+          title={recordedOnce ? t('rec.recordAgain') : t('signApi.record')}
           variant="teal"
           loading={phase === 'processing'}
           disabled={!ready || offline || starting}
           onPress={start}
         />
       )}
+      </View>
     </View>
   );
 }
 
 const styles = themedStyles(() => ({
   wrap: { gap: spacing.md },
+  fillWrap: { flex: 1, backgroundColor: palette.navy },
+  fillFrame: { flex: 1, overflow: 'hidden', backgroundColor: palette.navy },
+  overlay: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: spacing.lg, gap: spacing.sm },
+  hintInline: { alignSelf: 'stretch', backgroundColor: palette.glass, borderRadius: radius.md, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  topActions: { alignItems: 'center', gap: spacing.sm },
   gap: { gap: spacing.sm },
   actions: { gap: spacing.sm },
   flex: { flex: 1 },

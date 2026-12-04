@@ -12,7 +12,9 @@ export const signDescription = (sign: SignVocabularyItem, lang: 'en' | 'ur'): st
 /**
  * Language Correction API Engine
  * Assembles isolated keyword signs into natural Urdu & English sentences.
- * A sentence pattern fires only when every sign it mentions was actually made.
+ * A sentence pattern fires only when the signs made are exactly the signs it mentions, in any
+ * order: an extra sign (for example "No") means the pattern does not fit, so it is never dropped.
+ * Without a matching pattern the signs are listed in the order they were made.
  */
 export const correctSignSequence = (signTokens: string[]): { urdu: string; english: string; rawTokens: string[] } => {
   if (signTokens.length === 0) {
@@ -20,7 +22,8 @@ export const correctSignSequence = (signTokens: string[]): { urdu: string; engli
   }
 
   const tokens = new Set(signTokens.map(s => s.toLowerCase().trim()));
-  const has = (...names: string[]) => names.every(n => tokens.has(n));
+  // Every sign in the pattern was made, and no other sign was (repeats of the same sign are fine).
+  const has = (...names: string[]) => tokens.size === names.length && names.every(n => tokens.has(n));
   const only = (name: string) => tokens.size === 1 && tokens.has(name);
   const sentence = (urdu: string, english: string) => ({ urdu, english, rawTokens: signTokens });
 
@@ -54,6 +57,36 @@ export const correctSignSequence = (signTokens: string[]): { urdu: string; engli
   });
 
   return sentence(urduWords.join('، ') + '۔', signTokens.join(', ') + '.');
+};
+
+/** One piece of what a signer says: an accepted sign, or text they typed instead (SRS EUC3 rule 2). */
+export type OutputItem = { kind: 'sign'; guess: { sign: SignVocabularyItem; confidence: number } } | { kind: 'text'; text: string };
+
+/**
+ * The sentence for a mix of signs and typed text, in order. Each run of signs goes through the
+ * sentence engine; typed text is kept exactly as written, in both lines.
+ */
+export const buildOutput = (items: OutputItem[]): { english: string; urdu: string } => {
+  const en: string[] = [];
+  const ur: string[] = [];
+  let run: string[] = [];
+  const flush = () => {
+    if (!run.length) return;
+    const s = correctSignSequence(run);
+    en.push(s.english);
+    ur.push(s.urdu);
+    run = [];
+  };
+  for (const item of items) {
+    if (item.kind === 'sign') run.push(signNameEn(item.guess.sign));
+    else {
+      flush();
+      en.push(item.text);
+      ur.push(item.text);
+    }
+  }
+  flush();
+  return { english: en.join(' '), urdu: ur.join(' ') };
 };
 
 // Extra words that should trigger a sign, beyond its own English and Urdu names.
@@ -115,12 +148,10 @@ export const mapTextToSignSequence = (
 ): {
   supportedSigns: SignVocabularyItem[];
   unsupportedWords: string[];
-  fingerspelledWords: { word: string; letters: string[] }[];
 } => {
   const words = toWords(inputText);
   const supportedSigns: SignVocabularyItem[] = [];
   const unsupportedWords: string[] = [];
-  const fingerspelledWords: { word: string; letters: string[] }[] = [];
 
   let i = 0;
   while (i < words.length) {
@@ -132,12 +163,23 @@ export const mapTextToSignSequence = (
       continue;
     }
     const word = words[i];
-    if (!STOP_WORDS.has(word)) {
-      unsupportedWords.push(word);
-      fingerspelledWords.push({ word, letters: word.toUpperCase().split('') });
-    }
+    if (!STOP_WORDS.has(word)) unsupportedWords.push(word);
     i += 1;
   }
 
-  return { supportedSigns, unsupportedWords, fingerspelledWords };
+  return { supportedSigns, unsupportedWords };
+};
+
+/**
+ * Text a hearing person typed or said, with its meaning in the other language. The words stay
+ * as written in their own language; the other language gets the sentence engine's reading of
+ * the signs the text maps to, which is what the Deaf user is shown. With no signs, both are the
+ * text itself. A full translation needs the Language Correction API (SRS 3.2.4).
+ */
+export const bilingualText = (text: string): { english: string; urdu: string } => {
+  const signs = mapTextToSignSequence(text).supportedSigns;
+  const meaning = signs.length ? correctSignSequence(signs.map(signNameEn)) : null;
+  return /[؀-ۿ]/.test(text)
+    ? { urdu: text, english: meaning?.english ?? text }
+    : { english: text, urdu: meaning?.urdu ?? text };
 };

@@ -1,92 +1,126 @@
 import React, { useRef, useState } from 'react';
-import { Pressable, useWindowDimensions, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { palette, radius, spacing, useDirection, themedStyles, weight } from '../../theme';
-import { RootStackParamList, SignVocabularyItem } from '../../types';
-import { AppText, Button, Card, Chip, Screen, StatusPill } from '../../components/ui';
+import { RootStackParamList } from '../../types';
+import { AppText, Button, Card, Chip, Input, Screen, StatusPill } from '../../components/ui';
 import { usePreview } from '../../context/PreviewContext';
 import { useFeedback } from '../../context/FeedbackContext';
 import { useI18n } from '../../i18n';
 import { HeaderBar } from '../../components/preview/HeaderBar';
-import { SignRecorder } from '../../components/preview/SignRecorder';
-import { RepeatSignModal } from '../../components/preview/RepeatSignModal';
-import { correctSignSequence, signName, signNameEn } from '../../services/preview/aiEngine';
+import { FullscreenSignCamera } from '../../components/preview/FullscreenSignCamera';
+import { buildOutput, OutputItem, signName, signNameEn } from '../../services/preview/aiEngine';
 import { useRecognisableSigns } from '../../services/recognition/useRecognisableSigns';
 import { SignGuess, SignResult } from '../../services/recognition/signApi';
+import { FAILURES_BEFORE_HELP, logRepeatedFailures } from '../../services/recognition/recognitionLog';
 import { linesFor } from '../../utils/format';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'SignRecognition'>;
+
+const TYPED_MAX = 200;
 
 export default function SignRecognitionScreen({ navigation }: Props) {
   const { preferences, addSession, speakText, isSpeaking, stopSpeaking } = usePreview();
   const { notify, haptic } = useFeedback();
   const { t, lang } = useI18n();
   const { row } = useDirection();
-  // The camera takes about half the screen (was a fixed 300): the signer must fit head, shoulders and
-  // hands in it, and the Record button still shows below it on a normal phone.
-  const { height: windowHeight } = useWindowDimensions();
-  const cameraHeight = Math.round(Math.min(560, Math.max(320, windowHeight * 0.55)));
   const openedAt = useRef(Date.now());
   const modelSigns = useRecognisableSigns();
-  const [captured, setCaptured] = useState<SignGuess[]>([]);
-  // The model's other top answers for the last sign, offered as one-tap corrections.
-  const [alternatives, setAlternatives] = useState<SignGuess[]>([]);
-  const [unclear, setUnclear] = useState<SignGuess[] | null>(null);
+  // Accepted signs and typed text, in the order the signer added them (SRS 3.2.2: one sequence).
+  const [items, setItems] = useState<OutputItem[]>([]);
+  // The camera is open only while recording a sign, full screen (closed after an accepted sign).
+  const [cameraOpen, setCameraOpen] = useState(false);
+  // After the first recording the button reads "Record again" (until Clear starts over).
+  const [recordedOnce, setRecordedOnce] = useState(false);
+  const [unclear, setUnclear] = useState(false);
+  // Signs not accepted in a row (SRS EUC3 rule 2 and exception 2).
+  const [failures, setFailures] = useState(0);
+  const [typing, setTyping] = useState(false);
+  const [draft, setDraft] = useState('');
   const [lastMs, setLastMs] = useState<number | null>(null);
 
-  const signs = captured.map((c) => c.sign);
-  const last = captured[captured.length - 1];
-  const corrected = correctSignSequence(signs.map(signNameEn));
-  const lines = linesFor(preferences.outputLanguage, corrected.english, corrected.urdu);
+  const output = buildOutput(items);
+  const lines = linesFor(preferences.outputLanguage, output.english, output.urdu);
+  const signsOnly = items.filter((i): i is Extract<OutputItem, { kind: 'sign' }> => i.kind === 'sign');
+  const last = items[items.length - 1];
 
-  // notify() follows the user's feedback settings: banner, spoken word and/or vibration.
-  const accept = (guess: SignGuess, others: SignGuess[] = []) => {
-    const name = signName(guess.sign, lang);
-    notify({ tone: 'success', message: t('rec.recognised', { name, n: Math.round(guess.confidence * 100) }), speak: name });
-    setCaptured((prev) => [...prev, guess]);
-    setAlternatives(others.filter((g) => g.sign.id !== guess.sign.id));
+  // The whole sentence, in the user's output language, when audio feedback is on (SRS EUC1 step 10).
+  const speakSentence = (next: OutputItem[], options: { auto: boolean }) => {
+    const o = buildOutput(next);
+    const l = linesFor(preferences.outputLanguage, o.english, o.urdu);
+    if (l.ur) speakText(l.ur, options);
+    if (l.en) speakText(l.en, options);
   };
 
-  // Swaps the last sign for one of the model's other answers; the replaced one becomes an option.
-  const correctLast = (choice: SignGuess) => {
-    const replaced = captured[captured.length - 1];
-    setCaptured((prev) => [...prev.slice(0, -1), choice]);
-    setAlternatives((prev) => [replaced, ...prev.filter((g) => g.sign.id !== choice.sign.id)]);
+  const add = (item: OutputItem) => {
+    const next = [...items, item];
+    setItems(next);
+    setFailures(0);
+    speakSentence(next, { auto: true });
+  };
+
+  // Only accepted answers reach the output. notify() gives the banner and vibration; the sentence
+  // is spoken above instead of the single sign name.
+  const accept = (guess: SignGuess) => {
+    const name = signName(guess.sign, lang);
+    notify({ tone: 'success', message: t('rec.recognised', { name, n: Math.round(guess.confidence * 100) }), speak: false });
+    add({ kind: 'sign', guess });
   };
 
   // An answer the server did not accept never becomes output: the signer is asked to sign again.
   const onResult = ({ guesses, processingMs, accepted }: SignResult) => {
     setLastMs(processingMs);
-    if (!accepted) {
-      // The repeat prompt is a popup the signer may not be looking at: a warning they can feel (SRS EUC3).
-      haptic('warning');
-      setUnclear(guesses);
-    } else accept(guesses[0], guesses.slice(1));
+    setRecordedOnce(true);
+    if (accepted && guesses.length) {
+      accept(guesses[0]);
+      // Done: close the camera so the translation on the page is in view.
+      setCameraOpen(false);
+      return;
+    }
+    const n = failures + 1;
+    setFailures(n);
+    if (n === FAILURES_BEFORE_HELP) logRepeatedFailures('sign_to_text');
+    // The repeat prompt is a popup the signer may not be looking at: a warning they can feel,
+    // and hear when audio feedback is on (SRS EUC3).
+    haptic('warning');
+    speakText(t('rec.notRecognisedTitle'), { auto: true });
+    setUnclear(true);
+  };
+
+  const addTyped = () => {
+    const text = draft.trim();
+    if (!text) return;
+    add({ kind: 'text', text });
+    setDraft('');
+    setTyping(false);
+    haptic('success');
   };
 
   const clear = () => {
-    setCaptured([]);
-    setAlternatives([]);
+    setItems([]);
+    setRecordedOnce(false);
+    setFailures(0);
     stopSpeaking();
   };
 
   const onSave = () => {
-    if (captured.length === 0) {
+    if (items.length === 0) {
       notify({ tone: 'warning', message: t('preview.nothingToSave') });
       return;
     }
-    const names = signs.map(signNameEn);
+    const names = signsOnly.map((i) => signNameEn(i.guess.sign));
+    const parts = items.map((i) => (i.kind === 'sign' ? signNameEn(i.guess.sign) : i.text));
     addSession({
       userId: preferences.userId,
-      title: `${t('home.modeSign')}: ${names.slice(0, 2).join(', ')}`,
+      title: `${t('home.modeSign')}: ${parts.slice(0, 2).join(', ')}`,
       modality: 'sign_to_text',
-      inputText: names.join(', '),
-      outputTextUrdu: corrected.urdu,
-      outputTextEnglish: corrected.english,
+      inputText: parts.join(', '),
+      outputTextUrdu: output.urdu,
+      outputTextEnglish: output.english,
       signSequence: names,
-      signConfidences: captured.map((c) => c.confidence),
-      averageConfidence: captured.reduce((sum, c) => sum + c.confidence, 0) / captured.length,
+      signConfidences: signsOnly.map((i) => i.guess.confidence),
+      averageConfidence: signsOnly.length ? signsOnly.reduce((sum, i) => sum + i.guess.confidence, 0) / signsOnly.length : 0,
       duration: `${Math.max(1, Math.round((Date.now() - openedAt.current) / 1000))}s`,
       feedbackGiven: 'up',
     });
@@ -95,7 +129,7 @@ export default function SignRecognitionScreen({ navigation }: Props) {
 
   const onSpeak = () => {
     if (isSpeaking) stopSpeaking();
-    else speakText(preferences.outputLanguage === 'english' ? corrected.english : corrected.urdu);
+    else speakSentence(items, { auto: false });
   };
 
   return (
@@ -104,18 +138,49 @@ export default function SignRecognitionScreen({ navigation }: Props) {
       contentStyle={styles.content}
       header={<HeaderBar title={t('home.modeSign')} onBack={navigation.goBack} />}
     >
-      <SignRecorder onResult={onResult} paused={!!unclear} height={cameraHeight} />
+      <Button
+        title={recordedOnce ? t('rec.recordAgain') : t('signApi.record')}
+        icon="videocam-outline"
+        variant="teal"
+        onPress={() => setCameraOpen(true)}
+      />
+
+      {/* The alternative input mode (SRS EUC3 rule 2), next to the camera because it is another
+          way to say something. Typed words join the same sentence in Translation below, where the
+          hearing person reads and hears them. */}
+      {typing ? (
+        <Card style={styles.card}>
+          <Input
+            label={t('rec.typeLabel')}
+            value={draft}
+            onChangeText={setDraft}
+            placeholder={t('rec.typePlaceholder')}
+            maxLength={TYPED_MAX}
+            returnKeyType="done"
+            onSubmitEditing={addTyped}
+            autoFocus
+            urdu={lang === 'ur'}
+            raised
+          />
+          <View style={[styles.actions, row]}>
+            <Button title={t('common.cancel')} variant="ghost" style={styles.flex} onPress={() => setTyping(false)} />
+            <Button title={t('rec.typeAdd')} style={styles.flex} disabled={!draft.trim()} onPress={addTyped} />
+          </View>
+        </Card>
+      ) : (
+        <Button title={t('rec.typeInstead')} icon="keypad-outline" variant="ghost" onPress={() => setTyping(true)} />
+      )}
 
       <Card style={styles.card}>
         <View style={[styles.between, row]}>
           <AppText variant="heading" accessibilityRole="header">
             {t('rec.output')}
           </AppText>
-          {/* No score until a sign has actually been recognised. */}
-          {last ? <StatusPill label={t('rec.confidence', { n: Math.round(last.confidence * 100) })} tone="success" /> : null}
+          {/* The score of the last accepted sign; typed text has none. */}
+          {last?.kind === 'sign' ? <StatusPill label={t('rec.confidence', { n: Math.round(last.guess.confidence * 100) })} tone="success" /> : null}
         </View>
 
-        {captured.length === 0 ? (
+        {items.length === 0 ? (
           <AppText variant="bodySm" color={palette.ink2}>
             {t('rec.placeholder')}
           </AppText>
@@ -125,50 +190,38 @@ export default function SignRecognitionScreen({ navigation }: Props) {
             {lines.en ? <AppText style={styles.english}>{lines.en}</AppText> : null}
           </View>
         )}
-        {lastMs !== null && captured.length > 0 ? (
+        {lastMs !== null && signsOnly.length > 0 ? (
           <AppText variant="caption">{t('rec.processed', { s: (lastMs / 1000).toFixed(1) })}</AppText>
         ) : null}
 
-        {captured.length > 0 ? (
+        {items.length > 0 ? (
           <View style={styles.group}>
             <AppText variant="label">{t('rec.stream')}</AppText>
             <View style={[styles.chips, row]}>
-              {captured.map((c, i) => (
-                <View key={`${c.sign.id}-${i}`} style={[styles.token, row]}>
-                  <AppText variant="caption" color={palette.tealInk} style={styles.tokenText}>
-                    {signName(c.sign, lang)}
-                  </AppText>
-                  <Pressable
-                    onPress={() => {
-                      if (i === captured.length - 1) setAlternatives([]);
-                      setCaptured((prev) => prev.filter((_, at) => at !== i));
-                    }}
-                    hitSlop={10}
-                    accessibilityRole="button"
-                    accessibilityLabel={t('rec.remove', { name: signName(c.sign, lang) })}
-                  >
-                    <Ionicons name="close" size={15} color={palette.tealInk} />
-                  </Pressable>
-                </View>
-              ))}
+              {items.map((item, i) => {
+                const label = item.kind === 'sign' ? signName(item.guess.sign, lang) : item.text;
+                return (
+                  <View key={i} style={[styles.token, row]}>
+                    {item.kind === 'text' ? <Ionicons name="keypad-outline" size={14} color={palette.tealInk} /> : null}
+                    <AppText variant="caption" color={palette.tealInk} style={styles.tokenText} numberOfLines={1}>
+                      {label}
+                    </AppText>
+                    <Pressable
+                      onPress={() => setItems((prev) => prev.filter((_, at) => at !== i))}
+                      hitSlop={10}
+                      accessibilityRole="button"
+                      accessibilityLabel={t('rec.remove', { name: label })}
+                    >
+                      <Ionicons name="close" size={15} color={palette.tealInk} />
+                    </Pressable>
+                  </View>
+                );
+              })}
             </View>
-            {alternatives.length > 0 ? (
-              <View style={[styles.chips, row, styles.center]}>
-                <AppText variant="caption">{t('rec.notRight', { name: signName(last.sign, lang) })}</AppText>
-                {alternatives.map((g) => (
-                  <Chip
-                    key={g.sign.id}
-                    label={`${signName(g.sign, lang)} · ${Math.round(g.confidence * 100)}%`}
-                    onPress={() => correctLast(g)}
-                    accessibilityHint={t('rec.notRightHint')}
-                  />
-                ))}
-              </View>
-            ) : null}
           </View>
         ) : null}
 
-        {captured.length > 0 ? (
+        {items.length > 0 ? (
           <View style={[styles.actions, row]}>
             <Button
               title={isSpeaking ? t('preview.stopSpeaking') : t('preview.speakAloud')}
@@ -180,7 +233,7 @@ export default function SignRecognitionScreen({ navigation }: Props) {
             <Button title={t('preview.save')} style={styles.flex} onPress={onSave} />
           </View>
         ) : null}
-        {captured.length > 0 ? <Button title={t('preview.clear')} variant="danger" onPress={clear} /> : null}
+        {items.length > 0 ? <Button title={t('preview.clear')} variant="danger" onPress={clear} /> : null}
       </Card>
 
       <Card style={styles.card}>
@@ -197,20 +250,21 @@ export default function SignRecognitionScreen({ navigation }: Props) {
         </View>
       </Card>
 
-      <RepeatSignModal
-        visible={!!unclear}
-        suggestions={unclear?.map((g) => g.sign) ?? []}
-        onRetry={() => setUnclear(null)}
-        onSelectSuggestion={(sign: SignVocabularyItem) => {
-          const guess = unclear?.find((g) => g.sign.id === sign.id);
-          setUnclear(null);
-          if (guess) accept(guess, unclear ?? []);
-        }}
+      <FullscreenSignCamera
+        visible={cameraOpen}
+        onResult={onResult}
+        unclear={unclear}
+        failures={failures}
+        onSignAgain={() => setUnclear(false)}
         onTypeInstead={() => {
-          setUnclear(null);
-          navigation.navigate('TextToSign');
+          setUnclear(false);
+          setCameraOpen(false);
+          setTyping(true);
         }}
-        onDismiss={() => setUnclear(null)}
+        onClose={() => {
+          setUnclear(false);
+          setCameraOpen(false);
+        }}
       />
     </Screen>
   );
@@ -224,16 +278,16 @@ const styles = themedStyles(() => ({
   english: { ...weight.semibold, fontSize: 17, lineHeight: 24, color: palette.navyText },
   group: { gap: spacing.sm },
   chips: { flexWrap: 'wrap', gap: spacing.sm },
-  center: { alignItems: 'center' },
   token: {
     alignItems: 'center',
     gap: 6,
     minHeight: 36,
+    maxWidth: '100%',
     paddingHorizontal: spacing.md,
     borderRadius: radius.pill,
     backgroundColor: palette.tealSoft,
   },
-  tokenText: { ...weight.medium },
+  tokenText: { ...weight.medium, flexShrink: 1 },
   actions: { gap: spacing.sm },
   flex: { flex: 1 },
 }));

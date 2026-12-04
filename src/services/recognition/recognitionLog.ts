@@ -4,6 +4,7 @@
 // (SRS EUC4 rule 1), and a user's signs stay private to them (EUC5, EUC8 rule 1, 2.5.5).
 // Moves to the backend's performance_logs table in D5.
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { writeAudit } from '../api/mock/store';
 
 const KEY = 'signsync.recognitions.v1';
 const MAX_ENTRIES = 1000;
@@ -53,4 +54,15 @@ export async function logRecognition(entry: Omit<RecognitionLogEntry, 'id' | 'at
   } catch {
     // Logging is best effort.
   }
+}
+
+/** After this many signs in a row are not accepted, the app suggests checking the lighting. */
+export const FAILURES_BEFORE_HELP = 3;
+
+/**
+ * SRS EUC3 exception 2: repeated failures (3 attempts) are logged and the user is told to check
+ * the lighting. Logged without any user, like every recognition.
+ */
+export function logRepeatedFailures(where: 'sign_to_text' | 'conversation'): void {
+  writeAudit('', 'repeated_failures', 'recognition', where, { attempts: FAILURES_BEFORE_HELP });
 }

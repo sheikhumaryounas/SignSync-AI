@@ -8,6 +8,7 @@ export const REPORT_VERSION: ModelVersion = {
   version: 'ASL-20 Conformer v1',
   status: 'production',
   releasedAt: '2026-11-18',
+  serverModel: 'asl20_conformer_face',
 };
 
 // sign, precision, recall, F1 (percent), test recordings

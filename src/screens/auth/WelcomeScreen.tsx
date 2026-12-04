@@ -3,7 +3,8 @@ import { Image, StyleSheet, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../types';
 import { palette, spacing } from '../../theme';
-import { AppText, Button, Chip, Screen } from '../../components/ui';
+import { AppText, Button, Chip, Notice, Screen } from '../../components/ui';
+import { useAuth } from '../../context/AuthContext';
 import { LanguageToggle } from '../../components/LanguageToggle';
 import { useI18n } from '../../i18n';
 
@@ -11,6 +12,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Welcome'>;
 
 export default function WelcomeScreen({ navigation }: Props) {
   const { t } = useI18n();
+  const { signedOutReason } = useAuth();
 
   return (
     <Screen
@@ -27,6 +29,8 @@ export default function WelcomeScreen({ navigation }: Props) {
       <View style={styles.top}>
         <LanguageToggle />
       </View>
+      {/* SRS EUC5 exception 2: say why the user is signed out when the app did it. */}
+      {signedOutReason ? <Notice tone="warning" message={t(`auth.${signedOutReason}`)} /> : null}
       <View style={styles.hero}>
         <Image
           source={require('../../../assets/logo_cropped.png')}

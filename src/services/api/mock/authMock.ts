@@ -4,7 +4,9 @@
 import { User, UserRole } from '../../../types';
 import {
   AuthApi,
+  isEmailIdentifier,
   LOGIN_MAX_ATTEMPTS,
+  normalizePhone,
   LOGIN_WINDOW_MS,
   validateEmail,
   validateName,
@@ -111,14 +113,25 @@ export const mockAuth: AuthApi = {
       throw new ApiError('validation', 'Choose how you will use SignSync.', { field: 'role' });
     }
 
+    // Optional phone (SRS 3.2.1): one account per number, stored in one format.
+    let phone: string | undefined;
+    if (input.phone?.trim()) {
+      phone = normalizePhone(input.phone) ?? undefined;
+      if (!phone) throw new ApiError('validation', validationMessages.phone_invalid, { field: 'phone', validation: 'phone_invalid' });
+    }
+
     const accounts = await load();
     if (accounts[email]) {
       throw new ApiError('email_taken', 'An account with this email address already exists.', { field: 'email' });
+    }
+    if (phone && Object.values(accounts).some((a) => a.user.phone === phone)) {
+      throw new ApiError('validation', validationMessages.phone_taken, { field: 'phone', validation: 'phone_taken' });
     }
     const user: User = {
       id: `usr_${Date.now().toString(36)}`,
       name: input.name.trim(),
       email,
+      ...(phone ? { phone } : {}),
       role: input.role,
       createdAt: new Date().toISOString().slice(0, 10),
     };
@@ -129,12 +142,17 @@ export const mockAuth: AuthApi = {
     return issue(user);
   },
 
-  async login(rawEmail, password, requiredRole) {
+  // Signs in with an email address or a phone number (SRS 3.2.1).
+  async login(rawIdentifier, password, requiredRole) {
     await delay();
-    const email = norm(rawEmail);
-    const failures = recentFailures(email);
-    // The audit log names the account when there is one, otherwise the email that was typed.
     const accounts = await load();
+    const phone = isEmailIdentifier(rawIdentifier) ? null : normalizePhone(rawIdentifier);
+    const byPhone = phone ? Object.entries(accounts).find(([, a]) => a.user.phone === phone)?.[0] : undefined;
+    // Accounts are keyed by email; a phone number is looked up to its account's email.
+    const email = byPhone ?? (phone ? phone : norm(rawIdentifier));
+    // SRS EUC5 special requirement 2: 5 tries per 15 minutes per account, whichever way it is named.
+    const failures = recentFailures(email);
+    // The audit log names the account when there is one, otherwise what was typed.
     const actor = accounts[email]?.user.id ?? email;
     if (failures.length >= LOGIN_MAX_ATTEMPTS) {
       await writeAudit(actor, 'login_blocked', 'users', email, { email });
@@ -201,6 +219,15 @@ export const mockAuth: AuthApi = {
     }
     // Accounts are keyed by email, so a new email moves the record.
     const account = accounts[oldEmail];
+    // The email is how the account signs in: changing it needs the current password.
+    if (email !== oldEmail) {
+      if (!input.currentPassword) {
+        throw new ApiError('validation', validationMessages.current_password_required, { field: 'currentPassword', validation: 'current_password_required' });
+      }
+      if (!samePassword(input.currentPassword, account.salt, account.passwordHash)) {
+        throw new ApiError('validation', validationMessages.current_password_wrong, { field: 'currentPassword', validation: 'current_password_wrong' });
+      }
+    }
     const change = {
       email,
       oldEmail: email !== oldEmail ? oldEmail : undefined,

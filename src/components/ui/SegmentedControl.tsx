@@ -37,7 +37,10 @@ export function SegmentedControl<T extends string>({
             key={opt.value}
             onPress={() => onChange(opt.value)}
             accessibilityRole="radio"
-            accessibilityState={{ selected: on }}
+            // Screen readers announce radios by "checked" (WCAG 2.1, 4.1.2).
+            accessibilityState={{ checked: on, selected: on }}
+            // The segment stays slim, but the touch area reaches 44 dp (WCAG 2.5.5).
+            hitSlop={{ top: (44 - height) / 2, bottom: (44 - height) / 2 }}
             accessibilityLabel={opt.label}
             style={[styles.seg, { height }, on ? styles.on : null]}
           >

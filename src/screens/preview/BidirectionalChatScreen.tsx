@@ -11,7 +11,7 @@ import { HeaderBar } from '../../components/preview/HeaderBar';
 import { SignAvatarComponent } from '../../components/preview/SignAvatarComponent';
 import { SignCameraSheet } from '../../components/preview/SignCameraSheet';
 import { SignGuess } from '../../services/recognition/signApi';
-import { correctSignSequence, mapTextToSignSequence, signNameEn } from '../../services/preview/aiEngine';
+import { bilingualText, buildOutput, mapTextToSignSequence, OutputItem, signNameEn } from '../../services/preview/aiEngine';
 import { isUrduText, linesFor, timeLabel } from '../../utils/format';
 
 type Side = 'signer' | 'speaker';
@@ -66,19 +66,21 @@ export default function BidirectionalChatScreen() {
     setTurns((prev) => [...prev, { ...turn, id: `turn_${Date.now()}`, at: new Date().toISOString() }]);
   };
 
-  // A sign recognised by the camera model becomes the signer's message, spoken for the hearing person.
-  const sendSign = (guess: SignGuess) => {
-    const { sign } = guess;
-    setSigned((prev) => [...prev, guess]);
-    const corrected = correctSignSequence([signNameEn(sign)]);
-    addTurn({ side: 'signer', textUrdu: corrected.urdu, textEnglish: corrected.english });
-    speakText(preferences.outputLanguage === 'english' ? corrected.english : corrected.urdu, { auto: true });
+  // The signer's message: the signs (and any typed words) become one sentence through the sentence
+  // engine (SRS 3.2.2, 3.2.4), shown in the thread and spoken for the hearing person.
+  const sendSigned = (items: OutputItem[]) => {
+    const guesses = items.flatMap((i) => (i.kind === 'sign' ? [i.guess as SignGuess] : []));
+    setSigned((prev) => [...prev, ...guesses]);
+    const sentence = buildOutput(items);
+    addTurn({ side: 'signer', textUrdu: sentence.urdu, textEnglish: sentence.english });
+    speakText(preferences.outputLanguage === 'english' ? sentence.english : sentence.urdu, { auto: true });
   };
 
   const sendText = () => {
     const text = draft.trim();
     if (!text) return;
-    addTurn({ side: 'speaker', textUrdu: text, textEnglish: text });
+    const both = bilingualText(text);
+    addTurn({ side: 'speaker', textUrdu: both.urdu, textEnglish: both.english });
     // The signer may be looking away: a knock tells them the other person has written.
     haptic('message');
     const { supportedSigns } = mapTextToSignSequence(text);
@@ -126,6 +128,7 @@ export default function BidirectionalChatScreen() {
       <KeyboardAvoidingView style={styles.flex} behavior="padding">
         <View style={styles.switcher}>
           <SegmentedControl<'chat' | 'guide'>
+            accessibilityLabel={t('chat.viewSwitch')}
             value={view}
             onChange={setView}
             options={[
@@ -241,7 +244,7 @@ export default function BidirectionalChatScreen() {
           )}
         </View>
       </KeyboardAvoidingView>
-      <SignCameraSheet visible={cameraOpen} onClose={() => setCameraOpen(false)} onSign={sendSign} />
+      <SignCameraSheet visible={cameraOpen} onClose={() => setCameraOpen(false)} onSend={sendSigned} />
     </SafeAreaView>
   );
 }

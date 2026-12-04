@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import {
+  AccessibilityInfo,
   Animated,
   StyleSheet,
   View,
@@ -17,6 +18,29 @@ const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
   const pulse = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
+    let finished = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // With "reduce motion" on, the logo just appears and the app opens sooner (WCAG 2.3.3).
+    AccessibilityInfo.isReduceMotionEnabled()
+      .catch(() => false)
+      .then((reduce) => {
+        if (finished) return;
+        if (reduce) {
+          scale.setValue(1);
+          opacity.setValue(1);
+          timer = setTimeout(onFinish, 800);
+          return;
+        }
+        animate();
+        timer = setTimeout(onFinish, 2200);
+      });
+    return () => {
+      finished = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [onFinish, opacity, scale]);
+
+  function animate() {
     Animated.parallel([
       Animated.spring(scale, {
         toValue: 1,
@@ -46,13 +70,7 @@ const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
         }),
       ])
     ).start();
-
-    const timer = setTimeout(() => {
-      onFinish();
-    }, 2200);
-
-    return () => clearTimeout(timer);
-  }, [onFinish, opacity, scale]);
+  }
 
   return (
     <View style={styles.container}>

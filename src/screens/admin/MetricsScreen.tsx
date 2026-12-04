@@ -281,7 +281,7 @@ export default function MetricsScreen() {
           </View>
           <AppText variant="caption">{t('metrics.usageNote')}</AppText>
         </View>
-        <DeployedModelCard refreshKey={modelRefresh} />
+        <DeployedModelCard refreshKey={modelRefresh} production={versions.find((v) => v.status === 'production')} />
 
         {summary ? (
           <Card style={styles.gap}>
