@@ -26,6 +26,7 @@ export default function HomeScreen() {
   const { t, lang } = useI18n();
   const { row, start, forward } = useDirection();
   const [recent, setRecent] = useState<SessionSummary[] | null>(null);
+  const [recentError, setRecentError] = useState(false);
 
   // Refresh on every visit so a conversation deleted elsewhere disappears here too.
   useFocusEffect(
@@ -33,9 +34,16 @@ export default function HomeScreen() {
       if (!accessToken) return;
       let live = true;
       api.history
-        .list(accessToken, { limit: 3 })
-        .then((page) => live && setRecent(page.items))
-        .catch(() => live && setRecent([]));
+      .list(accessToken, { limit: 3 })
+      .then((page) => {
+        if (!live) return;
+        setRecent(page.items);
+        setRecentError(false);
+      })
+      .catch(() => {
+        if (!live) return;
+        setRecentError(true);
+      });
       return () => {
         live = false;
       };
@@ -45,8 +53,17 @@ export default function HomeScreen() {
   // Pull down: refresh recent conversations, the profile (name/photo) and preferences.
   const refreshControl = usePullRefresh(async () => {
     if (!accessToken) return;
+
     await Promise.allSettled([
-      api.history.list(accessToken, { limit: 3 }).then((page) => setRecent(page.items)),
+      api.history
+        .list(accessToken, { limit: 3 })
+        .then((page) => {
+          setRecent(page.items);
+          setRecentError(false);
+        })
+        .catch(() => {
+          setRecentError(true);
+        }),
       refreshUser(),
       reloadPrefs(),
     ]);
@@ -113,11 +130,32 @@ export default function HomeScreen() {
           actionLabel={recent?.length ? t('home.seeAll') : undefined}
           onAction={() => navigation.navigate('CommunicationHistory')}
         />
-        {recent === null ? null : recent.length === 0 ? (
-          <Card padded={false}>
-            <EmptyState icon="time-outline" title={t('home.emptyTitle')} message={t('home.emptyMsg')} />
-          </Card>
-        ) : (
+           {recentError ? (
+            <Card padded={false}>
+              <EmptyState
+                icon="alert-circle-outline"
+                title={t('history.loadError')}
+                message={t('error.network')}
+                actionLabel={t('common.retry')}
+                onAction={async () => {
+                  if (!accessToken) return;
+
+                  setRecentError(false);
+
+                  try {
+                    const page = await api.history.list(accessToken, { limit: 3 });
+                    setRecent(page.items);
+                  } catch {
+                    setRecentError(true);
+                  }
+                }}
+              />
+            </Card>
+          ) : recent === null ? null : recent.length === 0 ? (
+            <Card padded={false}>
+              <EmptyState icon="time-outline" title={t('home.emptyTitle')} message={t('home.emptyMsg')} />
+            </Card>
+          ) : (
           recent.map((s) => (
             <Card
               key={s.id}
