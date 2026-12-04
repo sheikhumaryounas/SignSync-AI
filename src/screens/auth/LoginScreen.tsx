@@ -43,8 +43,11 @@ export default function LoginScreen({ navigation }: Props) {
       // On success the root navigator swaps to the signed-in tree; this screen unmounts.
       await auth.login(signInEmail.trim(), signInPassword, as === 'admin' ? 'admin' : undefined);
     } catch (e) {
-      const notAdmin = as === 'admin' && e instanceof ApiError && e.code === 'forbidden';
-      setFormError(notAdmin ? t('error.not_admin') : apiErrorText(e, t));
+      const forbidden = e instanceof ApiError && e.code === 'forbidden';
+      // Each button lets in only its own kind of account: say which button to use.
+      if (forbidden && as === 'admin') setFormError(t('error.not_admin'));
+      else if (forbidden && e.details?.validation === 'use_admin_signin') setFormError(t('error.use_admin_signin'));
+      else setFormError(apiErrorText(e, t));
       setSubmitting(false);
     }
   };

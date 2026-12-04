@@ -187,6 +187,11 @@ export const mockAuth: AuthApi = {
       await writeAudit(account.user.id, 'access_denied', 'admin', '', { email });
       throw new ApiError('forbidden', `This account does not have the ${requiredRole} role.`);
     }
+    // The other way round: an administrator account signs in only through "Sign in as admin",
+    // never through the normal sign-in, and gets no session there.
+    if (!requiredRole && account.user.role === 'admin') {
+      throw new ApiError('forbidden', 'Administrator accounts sign in with Sign in as admin.', { validation: 'use_admin_signin' });
+    }
     await writeAudit(account.user.id, 'user_login', 'users', account.user.id, { email });
     return issue(await withAvatar(account.user));
   },
