@@ -13,7 +13,7 @@ import {
 } from '../auth';
 import { ApiError, AuthSession } from '../types';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ACCOUNTS_KEY, readJson, userIdFromToken, writeJson } from './store';
+import { ACCOUNTS_KEY, readJson, userIdFromToken, writeAudit, writeJson } from './store';
 import { seedPreferences } from './preferencesMock';
 import { hashPassword, newSalt, samePassword } from './passwordHash';
 
@@ -125,14 +125,19 @@ export const mockAuth: AuthApi = {
     accounts[email] = withPassword(user, input.password);
     await save(accounts);
     await seedPreferences(user.id, input.role, input.outputLanguage);
+    await writeAudit(user.id, 'user_signup', 'users', user.id, { email, role: user.role });
     return issue(user);
   },
 
-  async login(rawEmail, password) {
+  async login(rawEmail, password, requiredRole) {
     await delay();
     const email = norm(rawEmail);
     const failures = recentFailures(email);
+    // The audit log names the account when there is one, otherwise the email that was typed.
+    const accounts = await load();
+    const actor = accounts[email]?.user.id ?? email;
     if (failures.length >= LOGIN_MAX_ATTEMPTS) {
+      await writeAudit(actor, 'login_blocked', 'users', email, { email });
       const retryAfterSec = Math.ceil((failures[0] + LOGIN_WINDOW_MS - Date.now()) / 1000);
       throw new ApiError('rate_limited', `Too many unsuccessful attempts. Please try again in ${Math.ceil(retryAfterSec / 60)} minutes.`, {
         retryAfterSec,
@@ -140,10 +145,15 @@ export const mockAuth: AuthApi = {
       });
     }
 
-    const account = (await load())[email];
+    const account = accounts[email];
     if (!account || !samePassword(password, account.salt, account.passwordHash)) {
       failures.push(Date.now());
       const attemptsLeft = LOGIN_MAX_ATTEMPTS - failures.length;
+      await writeAudit(actor, attemptsLeft > 0 ? 'login_failed' : 'login_locked', 'users', email, {
+        email,
+        attemptsLeft,
+        knownAccount: !!account,
+      });
       throw new ApiError(
         'invalid_credentials',
         attemptsLeft > 0
@@ -153,6 +163,13 @@ export const mockAuth: AuthApi = {
       );
     }
     failedAttempts.delete(email);
+    // "Sign in as admin" with a non-admin account: right password, but no session, and the
+    // attempt is a security event (SRS EUC4 exception 2).
+    if (requiredRole && account.user.role !== requiredRole) {
+      await writeAudit(account.user.id, 'access_denied', 'admin', '', { email });
+      throw new ApiError('forbidden', `This account does not have the ${requiredRole} role.`);
+    }
+    await writeAudit(account.user.id, 'user_login', 'users', account.user.id, { email });
     return issue(await withAvatar(account.user));
   },
 
@@ -184,6 +201,12 @@ export const mockAuth: AuthApi = {
     }
     // Accounts are keyed by email, so a new email moves the record.
     const account = accounts[oldEmail];
+    const change = {
+      email,
+      oldEmail: email !== oldEmail ? oldEmail : undefined,
+      nameChanged: input.name.trim() !== account.user.name,
+      photoChanged: input.avatarUrl !== undefined,
+    };
     delete accounts[oldEmail];
     account.user = { ...account.user, name: input.name.trim(), email };
     accounts[email] = account;
@@ -191,6 +214,7 @@ export const mockAuth: AuthApi = {
 
     if (input.avatarUrl) await writeJson(avatarKey(userId), input.avatarUrl);
     else if (input.avatarUrl === null) await AsyncStorage.removeItem(avatarKey(userId));
+    await writeAudit(userId, 'profile_update', 'users', userId, change);
     return withAvatar(account.user);
   },
 

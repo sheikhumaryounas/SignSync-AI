@@ -71,7 +71,8 @@ export default function UpdateResultsScreen({ navigation, route }: Props) {
         const versions = await api.metrics.versions(accessToken);
         const base = versions.find((v) => v.id === editId) ?? versions.find((v) => v.status === 'production') ?? versions[0];
         if (!base) return;
-        const { results } = await api.metrics.summary(accessToken, base.id, 30);
+        // Prefills the form; not a dashboard view.
+        const { results } = await api.metrics.summary(accessToken, base.id, 30, { audit: false });
         setCurrent(base);
         fill(results);
         if (editId) {

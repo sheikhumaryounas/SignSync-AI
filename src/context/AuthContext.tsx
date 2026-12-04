@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { User, UserRole } from '../types';
-import { api, ApiError, AuthSession, ProfileUpdate, RegisterInput } from '../services/api';
+import { api, AuthSession, ProfileUpdate, RegisterInput } from '../services/api';
 import { clearSession, isExpired, readSession, writeSession } from '../services/session';
 
 type AuthStatus = 'loading' | 'signedOut' | 'signedIn';
@@ -11,8 +11,8 @@ interface AuthContextValue {
   user: User | null;
   accessToken: string | null;
   /**
-   * Signs in. With requiredRole, the account must have that role: otherwise the new
-   * session is thrown away before anything is saved, and ApiError 'forbidden' is thrown.
+   * Signs in. With requiredRole, the account must have that role: otherwise no session
+   * is started and ApiError 'forbidden' is thrown.
    */
   login: (email: string, password: string, requiredRole?: UserRole) => Promise<void>;
   register: (input: RegisterInput) => Promise<void>;
@@ -84,16 +84,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       status,
       user,
       accessToken,
-      login: async (email, password, requiredRole) => {
-        const session = await api.auth.login(email, password);
-        // The role comes from the stored account, never from the screen, so only a
-        // real admin account passes the admin sign-in.
-        if (requiredRole && session.user.role !== requiredRole) {
-          await api.auth.logout(session.accessToken).catch(() => undefined);
-          throw new ApiError('forbidden', `This account does not have the ${requiredRole} role.`);
-        }
-        await start(session);
-      },
+      // The server checks the role against the stored account, so only a real admin account
+      // passes the admin sign-in; a non-admin one never gets a session.
+      login: async (email, password, requiredRole) => start(await api.auth.login(email, password, requiredRole)),
       register: async (input) => start(await api.auth.register(input)),
       logout: async () => {
         const token = tokenRef.current;

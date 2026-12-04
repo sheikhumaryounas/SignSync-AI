@@ -2,29 +2,51 @@
 // the vocabulary is the 20 signs the deployed model recognises, the test results come from
 // SignSync_Report.pdf and are then kept up to date by admins, and latency, usage and flags come
 // from the recognitions this device has made (services/recognition/recognitionLog.ts).
-import { checkEvaluation, findDuplicate, MetricsApi, SAMPLE_MAX_BYTES, SAMPLE_MIME, VocabularyApi } from '../admin';
+import {
+  AuditApi,
+  DEFAULT_MIN_CONFIDENCE,
+  MIN_CONFIDENCE_RANGE,
+  SettingsApi,
+  checkEvaluation, findDuplicate, MetricsApi, SAMPLE_MAX_BYTES, SAMPLE_MIME, VocabularyApi } from '../admin';
 import {
   ApiError,
+  AuditCategory,
+  AuditEntry,
   DatasetSample,
   EvaluationResults,
   FlaggedLog,
   GestureType,
   MetricsSummary,
   ModelVersion,
+  SystemSettings,
   VocabCategory,
   VocabEntry,
   VocabInput,
 } from '../types';
 import { ASL_SIGNS } from '../../recognition/aslSigns';
 import { readRecognitionLog, RecognitionLogEntry } from '../../recognition/recognitionLog';
-import { ACCOUNTS_KEY, delay, newId, readJson, roleOfUser, userIdFromToken, VOCAB_KEY, writeJson } from './store';
+import {
+  ACCOUNTS_KEY,
+  AUDIT_KEY,
+  delay,
+  newId,
+  readJson,
+  roleOfUser,
+  SECURITY_ACTIONS,
+  SETTINGS_KEY,
+  StoredAudit,
+  USER_ACTIONS,
+  userIdFromToken,
+  VOCAB_KEY,
+  writeAudit,
+  writeJson,
+} from './store';
 import { REPORT_RESULTS, REPORT_VERSION } from './reportSeed';
 
 // v2 keys: v1 held made-up example data and is no longer read.
 const SAMPLES_KEY = 'signsync.mock.samples.v2';
 const EVAL_KEY = 'signsync.mock.evaluations.v1';
 const RESOLVED_KEY = 'signsync.mock.flagsResolved.v1';
-const AUDIT_KEY = 'signsync.mock.audit.v1';
 
 async function requireAdmin(token: string): Promise<string> {
   const uid = userIdFromToken(token);
@@ -36,11 +58,8 @@ async function requireAdmin(token: string): Promise<string> {
 }
 
 // EUC9 business rule 3: every change records who made it and when.
-async function audit(actorId: string, action: string, entity: string, entityId: string, details?: object) {
-  const log = (await readJson<object[]>(AUDIT_KEY)) ?? [];
-  log.unshift({ id: newId('aud'), actorId, action, entity, entityId, details, at: new Date().toISOString() });
-  await writeJson(AUDIT_KEY, log.slice(0, 500));
-}
+const audit = (actorId: string, action: string, entity: string, entityId: string, details?: object) =>
+  writeAudit(actorId, action, entity, entityId, details as Record<string, unknown> | undefined);
 
 async function nameOf(uid: string): Promise<string> {
   const accounts = (await readJson<Record<string, { user: { id: string; name: string } }>>(ACCOUNTS_KEY)) ?? {};
@@ -174,6 +193,18 @@ async function loadEvals(): Promise<EvalStore> {
 const DAY_MS = 86400000;
 const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
 
+// SRS EUC4 post-condition 2: every opening of the dashboard is logged. Reloads inside the same
+// opening (refresh, pull down, another date range) share its visitId and are not logged again.
+// A different model version in the same opening is a view of its own (rule 2).
+async function auditView(uid: string, versionId: string, days: number, visitId?: string) {
+  if (visitId) {
+    const log = (await readJson<StoredAudit[]>(AUDIT_KEY)) ?? [];
+    const seen = log.some((e) => e.action === 'metrics_view' && e.actorId === uid && e.entityId === versionId && e.details?.visitId === visitId);
+    if (seen) return;
+  }
+  await audit(uid, 'metrics_view', 'ai_model_versions', versionId, { days, visitId });
+}
+
 async function recentRecognitions(days?: number): Promise<RecognitionLogEntry[]> {
   const log = await readRecognitionLog();
   if (!days) return log;
@@ -188,7 +219,7 @@ export const mockMetrics: MetricsApi = {
     return (await loadEvals()).versions;
   },
 
-  async summary(token, versionId, days) {
+  async summary(token, versionId, days, options) {
     await delay(300);
     const uid = await requireAdmin(token);
     const store = await loadEvals();
@@ -218,8 +249,8 @@ export const mockMetrics: MetricsApi = {
     }
     const models = [...new Set(recent.map((r) => r.model).filter((m): m is string => !!m))];
 
-    // EUC4 post-condition 2: every dashboard view is logged.
-    await audit(uid, 'metrics_view', 'ai_model_versions', versionId, { days });
+    // EUC4 post-condition 2: every dashboard view is logged, with its model version (rule 2).
+    if (options?.audit !== false) await auditView(uid, versionId, days, options?.visitId);
     return {
       version,
       days,
@@ -290,6 +321,122 @@ export const mockMetrics: MetricsApi = {
     store.results[saved.id] = results;
     await writeJson(EVAL_KEY, store);
     await audit(uid, versionId ? 'results_update' : 'results_publish', 'evaluation_runs', saved.id, { version: name, accuracy: input.accuracy });
+    return saved;
+  },
+};
+
+// ---------- Audit log ----------
+
+const SECURITY = SECURITY_ACTIONS;
+const USER = USER_ACTIONS;
+const categoryOf = (action: string): AuditCategory =>
+  SECURITY.has(action) ? 'security' : USER.has(action) ? 'user' : action === 'metrics_view' ? 'view' : 'change';
+
+// The stored log keeps ids; the admin reads names. Each entry is resolved against the
+// accounts, the vocabulary, the model versions and the recognition log.
+export const mockAudit: AuditApi = {
+  async list(token) {
+    await delay(200);
+    await requireAdmin(token);
+    const [log, accounts, vocab, evals, recognitions] = await Promise.all([
+      readJson<StoredAudit[]>(AUDIT_KEY),
+      readJson<Record<string, { user: { id: string; name: string } }>>(ACCOUNTS_KEY),
+      loadVocab(),
+      loadEvals(),
+      readRecognitionLog(),
+    ]);
+    const names = new Map(Object.values(accounts ?? {}).map((a) => [a.user.id, a.user.name]));
+    const signs = new Map(vocab.map((v) => [v.id, v]));
+    const versionName = (id: string) => evals.versions.find((v) => v.id === id)?.version;
+
+    const fromAudit = (log ?? []).map((e): AuditEntry => {
+      const d = e.details ?? {};
+      const entry: AuditEntry = {
+        id: e.id,
+        at: e.at,
+        actorName: names.get(e.actorId) ?? e.actorId,
+        action: e.action,
+        category: categoryOf(e.action),
+      };
+      const sign = (id: unknown) => (typeof id === 'string' ? signs.get(id) : undefined);
+      if (e.action.startsWith('vocab_')) {
+        const v = sign(e.entityId);
+        entry.subject = v?.nameEn ?? (d.nameEn as string | undefined);
+        entry.subjectUr = v?.nameUr ?? (d.nameUr as string | undefined);
+      } else if (e.action === 'sample_add') {
+        const v = sign(d.vocabId);
+        entry.subject = v?.nameEn;
+        entry.subjectUr = v?.nameUr;
+        entry.fileName = d.fileName as string | undefined;
+      } else if (e.action === 'results_publish' || e.action === 'results_update') {
+        entry.subject = (d.version as string | undefined) ?? versionName(e.entityId);
+      } else if (e.action === 'metrics_view') {
+        entry.subject = versionName(e.entityId);
+        entry.days = typeof d.days === 'number' ? d.days : undefined;
+      } else if (e.action === 'flag_resolve') {
+        const label = recognitions.find((r) => r.id === e.entityId)?.label;
+        const v = label ? signs.get(`asl_${label}`) : undefined;
+        entry.subject = v?.nameEn ?? label;
+        entry.subjectUr = v?.nameUr ?? label;
+      } else if (e.action === 'settings_update') {
+        const pctOf = (x: unknown) => (typeof x === 'number' ? `${Math.round(x * 100)}%` : '?');
+        entry.subject = `${pctOf(d.from)} → ${pctOf(d.to)}`;
+      } else if (USER.has(e.action) || SECURITY.has(e.action)) {
+        entry.email = d.email as string | undefined;
+        entry.role = d.role as string | undefined;
+        entry.oldEmail = d.oldEmail as string | undefined;
+        entry.nameChanged = d.nameChanged as boolean | undefined;
+        entry.photoChanged = d.photoChanged as boolean | undefined;
+        entry.attemptsLeft = d.attemptsLeft as number | undefined;
+      }
+      return entry;
+    });
+
+    // Signs made in the app, from the recognition log. Anonymous on purpose: the log records no
+    // user, so an admin never sees who signed what (SRS EUC4 rule 1, EUC5, EUC8 rule 1, 2.5.5).
+    // Entries saved before this change may still carry a user id; it is ignored here.
+    const fromRecognitions = recognitions.map((r): AuditEntry => {
+      const v = signs.get(`asl_${r.label}`);
+      return {
+        id: r.id,
+        at: r.at,
+        actorName: '',
+        action: r.accepted ? 'sign_recognised' : 'sign_rejected',
+        category: 'recognition',
+        subject: v?.nameEn ?? r.label,
+        subjectUr: v?.nameUr ?? r.label,
+        confidence: r.confidence,
+      };
+    });
+
+    return [...fromAudit, ...fromRecognitions].sort((a, b) => b.at.localeCompare(a.at));
+  },
+};
+
+// ---------- System settings ----------
+
+export const mockSettings: SettingsApi = {
+  async get(token) {
+    await delay(150);
+    await requireAdmin(token);
+    const stored = await readJson<SystemSettings>(SETTINGS_KEY);
+    return stored ?? { minConfidence: DEFAULT_MIN_CONFIDENCE };
+  },
+
+  async update(token, { minConfidence }) {
+    await delay();
+    const uid = await requireAdmin(token);
+    const { min, max } = MIN_CONFIDENCE_RANGE;
+    // A small tolerance, because 0.05 steps are not exact in floating point.
+    if (!Number.isFinite(minConfidence) || minConfidence < min - 1e-9 || minConfidence > max + 1e-9) {
+      throw new ApiError('validation', `The threshold must be between ${min * 100}% and ${max * 100}%.`, { field: 'minConfidence', validation: 'threshold_range' });
+    }
+    const value = Math.round(minConfidence * 100) / 100;
+    const before = (await readJson<SystemSettings>(SETTINGS_KEY))?.minConfidence ?? DEFAULT_MIN_CONFIDENCE;
+    const saved: SystemSettings = { minConfidence: value, updatedAt: new Date().toISOString(), updatedBy: await nameOf(uid) };
+    await writeJson(SETTINGS_KEY, saved);
+    // A change like any other admin change: who, when, from what to what.
+    await audit(uid, 'settings_update', 'system_settings', 'minConfidence', { from: before, to: value });
     return saved;
   },
 };

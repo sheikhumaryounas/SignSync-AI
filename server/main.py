@@ -15,7 +15,7 @@ import time
 import cv2
 import numpy as np
 
-from fastapi import FastAPI, File, UploadFile
+from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -76,7 +76,7 @@ def model():
 
 # A plain def runs in FastAPI's thread pool, so a slow clip does not block other requests.
 @app.post("/recognize")
-def recognize(video: UploadFile = File(...)):
+def recognize(video: UploadFile = File(...), min_confidence: float | None = Form(None)):
     suffix = os.path.splitext(video.filename or "")[1] or ".mp4"
     fd, path = tempfile.mkstemp(suffix=suffix)
     try:
@@ -91,7 +91,7 @@ def recognize(video: UploadFile = File(...)):
             return error(400, "bad_video", "The video is empty.")
         info = {} if DEBUG_DIR else None
         try:
-            result = recognizer.recognize(path, debug=info)
+            result = recognizer.recognize(path, debug=info, min_confidence=min_confidence)
         except RecognitionError as e:
             if DEBUG_DIR:
                 save_debug(path, info, None, e.code)

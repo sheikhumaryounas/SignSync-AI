@@ -1,10 +1,14 @@
 // A record of every sign the recognition server answered on this device. The admin metrics read
 // it for real latency, usage counts and low-confidence flags. No video or image is kept, only
-// the model's answer and how long it took. Moves to the backend's performance_logs table in D5.
+// the model's answer and how long it took. It records no user: admins see aggregated figures only
+// (SRS EUC4 rule 1), and a user's signs stay private to them (EUC5, EUC8 rule 1, 2.5.5).
+// Moves to the backend's performance_logs table in D5.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const KEY = 'signsync.recognitions.v1';
 const MAX_ENTRIES = 1000;
+// The dashboard's longest date range is 90 days, so older entries are not needed.
+const KEEP_MS = 90 * 86400000;
 
 export interface RecognitionLogEntry {
   id: string;
@@ -41,7 +45,11 @@ export async function logRecognition(entry: Omit<RecognitionLogEntry, 'id' | 'at
     const at = new Date().toISOString();
     const id = `rcg_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     const list = await readRecognitionLog();
-    await AsyncStorage.setItem(KEY, JSON.stringify([{ ...entry, id, at }, ...list].slice(0, MAX_ENTRIES)));
+    // Entries from before recognitions became anonymous may carry a userId: drop it on the way.
+    const kept = list
+      .filter((e) => Date.now() - Date.parse(e.at) <= KEEP_MS)
+      .map(({ userId: _drop, ...e }: RecognitionLogEntry & { userId?: string }) => e);
+    await AsyncStorage.setItem(KEY, JSON.stringify([{ ...entry, id, at }, ...kept].slice(0, MAX_ENTRIES)));
   } catch {
     // Logging is best effort.
   }

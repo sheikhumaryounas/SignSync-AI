@@ -6,11 +6,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SignVocabularyItem } from '../../types';
 import { aslSign } from './aslSigns';
 import { logRecognition } from './recognitionLog';
-import { retiredSignIds } from '../api/mock/store';
+import { recognitionThreshold, retiredSignIds } from '../api/mock/store';
 
 const PORT = 8000;
 
 // The model's own cut-off (server/pipeline/README.md): answers below 50% are not shown.
+// An admin can change it in Settings (SRS EUC3); see recognitionThreshold().
 export const SIGN_CONFIDENCE_THRESHOLD = 0.5;
 const TIMEOUT_MS = 45000;
 
@@ -231,6 +232,9 @@ export async function recognizeSignVideo(uri: string): Promise<SignResult> {
     // React Native's FormData takes a file as { uri, name, type }.
     form.append('video', { uri, name: `sign.${type === 'video/quicktime' ? 'mov' : 'mp4'}`, type } as unknown as Blob);
   }
+  // The admin's confidence threshold (SRS EUC3). Without one, the server uses its default.
+  const threshold = await recognitionThreshold();
+  if (threshold !== undefined) form.append('min_confidence', String(threshold));
 
   const started = Date.now();
   const { status, body } = await postForm('/recognize', form);
@@ -248,7 +252,7 @@ export async function recognizeSignVideo(uri: string): Promise<SignResult> {
     .filter(Boolean);
   if (all.length === 0) throw new SignApiError('unknown', 'The server returned no answer.');
   // Older servers send no verdict: fall back to the model's own 50% cut-off.
-  const serverAccepted = typeof body?.accepted === 'boolean' ? body.accepted : all[0].confidence >= SIGN_CONFIDENCE_THRESHOLD;
+  const serverAccepted = typeof body?.accepted === 'boolean' ? body.accepted : all[0].confidence >= (threshold ?? SIGN_CONFIDENCE_THRESHOLD);
   const processingMs = Date.now() - started;
   const num = (v: unknown) => (typeof v === 'number' ? v : undefined);
   // Feeds the admin metrics (latency, inference time, usage, low-confidence flags). Not awaited.

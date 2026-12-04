@@ -12,7 +12,7 @@ import { HeaderBar } from '../../components/preview/HeaderBar';
 import { SignRecorder } from '../../components/preview/SignRecorder';
 import { RepeatSignModal } from '../../components/preview/RepeatSignModal';
 import { correctSignSequence, signName, signNameEn } from '../../services/preview/aiEngine';
-import { ASL_SIGNS } from '../../services/recognition/aslSigns';
+import { useRecognisableSigns } from '../../services/recognition/useRecognisableSigns';
 import { SignGuess, SignResult } from '../../services/recognition/signApi';
 import { linesFor } from '../../utils/format';
 
@@ -28,6 +28,7 @@ export default function SignRecognitionScreen({ navigation }: Props) {
   const { height: windowHeight } = useWindowDimensions();
   const cameraHeight = Math.round(Math.min(560, Math.max(320, windowHeight * 0.55)));
   const openedAt = useRef(Date.now());
+  const modelSigns = useRecognisableSigns();
   const [captured, setCaptured] = useState<SignGuess[]>([]);
   // The model's other top answers for the last sign, offered as one-tap corrections.
   const [alternatives, setAlternatives] = useState<SignGuess[]>([]);
@@ -184,10 +185,10 @@ export default function SignRecognitionScreen({ navigation }: Props) {
           {t('rec.modelTitle')}
         </AppText>
         <AppText variant="bodySm" color={palette.ink2}>
-          {t('rec.modelNote')}
+          {t('rec.modelNote', { n: modelSigns.length })}
         </AppText>
         <View style={[styles.chips, row]}>
-          {ASL_SIGNS.map((sign) => (
+          {modelSigns.map((sign) => (
             <Chip key={sign.id} label={signName(sign, lang)} />
           ))}
         </View>

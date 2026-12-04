@@ -46,3 +46,67 @@ export async function roleOfUser(userId: string): Promise<UserRole> {
 }
 
 export const newId = (prefix: string) => `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+export const SETTINGS_KEY = 'signsync.mock.settings.v1';
+
+/**
+ * The admin's confidence threshold, sent with every clip so the server judges answers against it.
+ * Undefined until an admin sets one; the server then uses its own default. Mock: this device only.
+ */
+export async function recognitionThreshold(): Promise<number | undefined> {
+  try {
+    const s = await readJson<{ minConfidence?: number }>(SETTINGS_KEY);
+    return typeof s?.minConfidence === 'number' ? s.minConfidence : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export const AUDIT_KEY = 'signsync.mock.audit.v1';
+
+export const SECURITY_ACTIONS = new Set(['access_denied', 'login_failed', 'login_locked', 'login_blocked']);
+export const USER_ACTIONS = new Set(['user_signup', 'user_login', 'profile_update']);
+
+// Retention. Security events and admin changes (SRS EUC9 rule 3) are kept for a year; dashboard
+// views and user sign-ins, which happen far more often, for 90 days. Each group has its own cap,
+// so a flood of views or sign-ins can never push a security event or a change out of the log.
+const DAY_MS = 86400000;
+const KEEP = {
+  important: { days: 365, max: 1000 },
+  routine: { days: 90, max: 2000 },
+};
+const isRoutine = (action: string) => action === 'metrics_view' || USER_ACTIONS.has(action);
+
+function prune(log: StoredAudit[], now = Date.now()): StoredAudit[] {
+  const count = { important: 0, routine: 0 };
+  return log.filter((e) => {
+    const group = isRoutine(e.action) ? 'routine' : 'important';
+    if (now - Date.parse(e.at) > KEEP[group].days * DAY_MS) return false;
+    return ++count[group] <= KEEP[group].max;
+  });
+}
+
+export interface StoredAudit {
+  id: string;
+  /** User id, or the typed email for a failed sign-in to an account that does not exist. */
+  actorId: string;
+  action: string;
+  entity: string;
+  entityId: string;
+  details?: Record<string, unknown>;
+  at: string;
+}
+
+/**
+ * Appends to the audit log the admin reads under Logs. Never stores a password. Never throws:
+ * a failed log write must not break sign-in or an admin action.
+ */
+export async function writeAudit(actorId: string, action: string, entity: string, entityId: string, details?: Record<string, unknown>) {
+  try {
+    const log = (await readJson<StoredAudit[]>(AUDIT_KEY)) ?? [];
+    log.unshift({ id: newId('aud'), actorId, action, entity, entityId, details, at: new Date().toISOString() });
+    await writeJson(AUDIT_KEY, prune(log));
+  } catch {
+    // Logging is best effort.
+  }
+}

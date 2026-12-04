@@ -83,6 +83,7 @@ export type UserTabParamList = {
 export type AdminTabParamList = {
   AdminDashboard: { initialTab?: 'metrics' | 'vocabulary' } | undefined;
   Vocabulary: undefined;
+  Logs: undefined;
   Preferences: undefined;
   Profile: undefined;
 };

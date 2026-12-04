@@ -15,12 +15,13 @@ import { DeployedModelCard } from './DeployedModelCard';
 const RANGES = [7, 30, 90];
 const FLAGS_PREVIEW = 3;
 const SIGNS_PREVIEW = 5;
+const newVisitId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 const cacheKey = (versionId: string, days: number) => `signsync.metrics.cache.${versionId}.${days}`;
 
 // Fetch a summary; if the service fails, fall back to the last copy with a stale notice (EUC4 exception 1).
-async function loadSummary(token: string, versionId: string, days: number): Promise<MetricsSummary> {
+async function loadSummary(token: string, versionId: string, days: number, audit: boolean, visitId: string): Promise<MetricsSummary> {
   try {
-    const fresh = await api.metrics.summary(token, versionId, days);
+    const fresh = await api.metrics.summary(token, versionId, days, { audit, visitId });
     AsyncStorage.setItem(cacheKey(versionId, days), JSON.stringify(fresh)).catch(() => undefined);
     return fresh;
   } catch (e) {
@@ -51,12 +52,17 @@ export default function MetricsScreen() {
   const [returns, setReturns] = useState(0);
   const firstFocus = useRef(true);
   const knownIds = useRef<Set<string>>(new Set());
+  // One id per opening of the dashboard, so each opening is logged once (SRS EUC4 post-condition 2).
+  const visitId = useRef(newVisitId());
 
   useEffect(
     () =>
       navigation.addListener('focus', () => {
         if (firstFocus.current) firstFocus.current = false;
-        else setReturns((n) => n + 1);
+        else {
+          visitId.current = newVisitId();
+          setReturns((n) => n + 1);
+        }
       }),
     [navigation]
   );
@@ -86,8 +92,9 @@ export default function MetricsScreen() {
     api.metrics.flagged(accessToken, days).then(setFlags).catch(() => undefined);
     try {
       const [cur, prev] = await Promise.all([
-        loadSummary(accessToken, versionId, days),
-        prevVersion ? loadSummary(accessToken, prevVersion.id, days) : Promise.resolve(null),
+        loadSummary(accessToken, versionId, days, true, visitId.current),
+        // The previous version only gives the baseline for the deltas: not a view of its own.
+        prevVersion ? loadSummary(accessToken, prevVersion.id, days, false, visitId.current) : Promise.resolve(null),
       ]);
       setSummary(cur);
       setPrevious(prev);

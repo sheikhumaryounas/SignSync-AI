@@ -36,6 +36,9 @@ MIN_MARGIN = float(os.environ.get("SIGNSYNC_MIN_MARGIN", 0.30))
 # movements from 80% (50% confidence alone) to 18%. Above ~0.9 even real signs rarely score, because of label smoothing.
 STRICT_SIGNS = set(filter(None, os.environ.get("SIGNSYNC_STRICT_SIGNS", "callonphone,hungry").split(",")))
 STRICT_CONFIDENCE = float(os.environ.get("SIGNSYNC_STRICT_CONFIDENCE", 0.90))
+# The app may send the administrator's threshold with each clip (SRS EUC3: the confidence threshold
+# is tunable by the administrator). Values outside this range are ignored for safety.
+THRESHOLD_RANGE = (0.30, 0.95)
 MAX_SIDE = 640               # frames are scaled down to this before MediaPipe; landmarks are relative, so no loss
 # MediaPipe runs on at most this many frames per second of video. Each sign is resampled to 60 frames
 # anyway, and live_predict.py ran at about this rate on a laptop webcam. Halves the time of a 30 fps clip.
@@ -134,7 +137,7 @@ class SignRecognizer:
             raise RecognitionError("bad_video", "The video has no frames.")
         return np.asarray(vectors, dtype=np.float32)
 
-    def recognize(self, path: str, top: int = 3, debug: dict | None = None) -> dict:
+    def recognize(self, path: str, top: int = 3, debug: dict | None = None, min_confidence: float | None = None) -> dict:
         started = time.perf_counter()
         seq = self._landmarks(path, debug)
         landmarks_done = time.perf_counter()
@@ -154,12 +157,18 @@ class SignRecognizer:
         p /= p.sum()
         order = np.argsort(p)[::-1][:top]
         best, second = float(p[order[0]]), float(p[order[1]])
-        needed = STRICT_CONFIDENCE if self.labels[order[0]] in STRICT_SIGNS else MIN_CONFIDENCE
+        threshold = MIN_CONFIDENCE
+        if min_confidence is not None and THRESHOLD_RANGE[0] <= min_confidence <= THRESHOLD_RANGE[1]:
+            threshold = min_confidence
+        # The two signs random movements fall into keep their higher bar, unless the admin's is higher.
+        needed = max(STRICT_CONFIDENCE, threshold) if self.labels[order[0]] in STRICT_SIGNS else threshold
         reason = "low_confidence" if best < needed else "ambiguous" if best - second < MIN_MARGIN else None
         return {
             "predictions": [{"label": self.labels[i], "confidence": round(float(p[i]), 4)} for i in order],
             # False: probably not one of the 20 signs (or signed unclearly); the app asks to sign again.
             "accepted": reason is None,
+            # The threshold this answer was judged against.
+            "threshold": threshold,
             "reason": reason,
             # Raw scores, kept so the thresholds above can be tuned on real recordings (see debug mode).
             "scores": {

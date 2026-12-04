@@ -30,6 +30,8 @@ export default function CompareVersionsScreen({ navigation, route }: Props) {
   const [a, setA] = useState<MetricsSummary | null>(null);
   const [b, setB] = useState<MetricsSummary | null>(null);
   const [error, setError] = useState<string>();
+  // One opening of this screen is one view per version shown, however often the versions are switched back.
+  const [visitId] = useState(() => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`);
 
   useEffect(() => {
     if (!accessToken) return;
@@ -43,13 +45,13 @@ export default function CompareVersionsScreen({ navigation, route }: Props) {
   useEffect(() => {
     if (!accessToken || !aId || !bId) return;
     setError(undefined);
-    Promise.all([api.metrics.summary(accessToken, aId, days), api.metrics.summary(accessToken, bId, days)])
+    Promise.all([api.metrics.summary(accessToken, aId, days, { visitId }), api.metrics.summary(accessToken, bId, days, { visitId })])
       .then(([sa, sb]) => {
         setA(sa);
         setB(sb);
       })
       .catch((e) => setError(apiErrorText(e, t)));
-  }, [accessToken, aId, bId, days, t]);
+  }, [accessToken, aId, bId, days, t, visitId]);
 
   // Tapping a side moves it to the next version that isn't already on the other side.
   const cycle = (current: string | null, other: string | null) => {

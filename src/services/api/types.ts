@@ -231,6 +231,53 @@ export interface FlaggedLog {
   resolved: boolean;
 }
 
+// ---------- System settings (SRS EUC3 special requirement 2) ----------
+
+export interface SystemSettings {
+  /** Signs below this confidence (0–1) are rejected and the signer is asked to repeat. */
+  minConfidence: number;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+// ---------- Audit log (SRS EUC4 post-condition 2 and exception 2, EUC9 business rule 3) ----------
+
+/**
+ * change: admin edits to vocabulary, dataset or results. view: metrics opened.
+ * user: sign-up, sign-in and profile changes. recognition: signs a user made.
+ * security: wrong passwords, paused sign-in and denied admin access.
+ */
+export type AuditCategory = 'change' | 'view' | 'user' | 'recognition' | 'security';
+
+export interface AuditEntry {
+  id: string;
+  at: string;
+  /** Who did it: the admin, or for access denied the account that tried. */
+  actorName: string;
+  /** For example "vocab_retired", "results_publish", "metrics_view", "access_denied". */
+  action: string;
+  category: AuditCategory;
+  /** What it was about, such as a sign or a model version, in English and Urdu. */
+  subject?: string;
+  subjectUr?: string;
+  /** metrics_view: the date range that was opened. */
+  days?: number;
+  /** sample_add: the clip's file name. */
+  fileName?: string;
+  /** User events: the account's email (or the email typed for a failed sign-in). */
+  email?: string;
+  /** user_signup: the role chosen. */
+  role?: string;
+  /** profile_update: what changed. */
+  oldEmail?: string;
+  nameChanged?: boolean;
+  photoChanged?: boolean;
+  /** login_failed: tries left before sign-in is paused. */
+  attemptsLeft?: number;
+  /** Recognitions: the model's confidence in its answer. */
+  confidence?: number;
+}
+
 // Error codes shared by the mock adapter and the FastAPI backend ({"error": {"code", "message"}}).
 export type ApiErrorCode =
   | 'validation'

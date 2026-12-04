@@ -1,4 +1,6 @@
 import {
+  AuditEntry,
+  SystemSettings,
   DatasetSample,
   EvaluationInput,
   FlaggedLog,
@@ -23,7 +25,13 @@ export interface VocabularyApi {
 
 export interface MetricsApi {
   versions(accessToken: string): Promise<ModelVersion[]>;
-  summary(accessToken: string, versionId: string, days: number): Promise<MetricsSummary>;
+  /**
+   * audit (default true): log this as a dashboard view (SRS EUC4 post-condition 2). Pass false
+   * for figures loaded only as a baseline or to prefill a form, which are not views.
+   * visitId: one id per opening of the screen. Every opening is logged; reloads inside the same
+   * opening (refresh, pull down, another date range) are not logged again.
+   */
+  summary(accessToken: string, versionId: string, days: number, options?: { audit?: boolean; visitId?: string }): Promise<MetricsSummary>;
   /** Low-confidence results; with days, only those from the last `days` days. */
   flagged(accessToken: string, days?: number): Promise<FlaggedLog[]>;
   resolveFlag(accessToken: string, id: string): Promise<void>;
@@ -32,6 +40,23 @@ export interface MetricsApi {
    * and moves the old production version to deprecated. With versionId it corrects that version.
    */
   publishResults(accessToken: string, input: EvaluationInput, versionId?: string): Promise<ModelVersion>;
+}
+
+// SRS EUC3 special requirement 2: the confidence threshold is tunable by the administrator.
+// The server's own default is 50%; outside 30–95% the server ignores the value.
+export const DEFAULT_MIN_CONFIDENCE = 0.5;
+export const MIN_CONFIDENCE_RANGE = { min: 0.3, max: 0.95, step: 0.05 };
+
+// Admin role only.
+export interface SettingsApi {
+  get(accessToken: string): Promise<SystemSettings>;
+  /** Throws 'validation' outside MIN_CONFIDENCE_RANGE. The change is audit-logged. */
+  update(accessToken: string, settings: Pick<SystemSettings, 'minConfidence'>): Promise<SystemSettings>;
+}
+
+// Admin role only. Newest first.
+export interface AuditApi {
+  list(accessToken: string): Promise<AuditEntry[]>;
 }
 
 /** Fractions 0–1: the inputs take percentages, the store keeps fractions. */

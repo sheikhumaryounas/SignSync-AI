@@ -1,10 +1,11 @@
-import { User } from '../../types';
+import { User, UserRole } from '../../types';
 import { AuthSession, ProfileUpdate, RegisterInput } from './types';
 
 // Contract for EUC5 (SSD-1). Implemented by the mock adapter now and the HTTP adapter in Phase D1.
 export interface AuthApi {
   register(input: RegisterInput): Promise<AuthSession>;
-  login(email: string, password: string): Promise<AuthSession>;
+  /** With requiredRole, an account without that role gets no session: ApiError 'forbidden'. */
+  login(email: string, password: string, requiredRole?: UserRole): Promise<AuthSession>;
   me(accessToken: string): Promise<User>;
   logout(accessToken: string): Promise<void>;
   /** Updates name, email and photo. avatarUrl: undefined keeps it, null removes it. */
