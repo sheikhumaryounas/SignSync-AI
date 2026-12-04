@@ -9,7 +9,7 @@ export function LanguageToggle() {
     <SegmentedControl<UiLanguage>
       size="sm"
       style={{ width: 116 }}
-      accessibilityLabel="App language"
+      accessibilityLabel={t('profile.language')}
       value={lang}
       onChange={setLang}
       options={[

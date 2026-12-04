@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { User } from '../types';
 
 // Auth tokens live in SecureStore (Android Keystore). SecureStore has no web implementation,
 // so the web preview build falls back to AsyncStorage (browser localStorage).
@@ -17,6 +18,11 @@ export interface StoredSession {
   accessToken: string;
   refreshToken: string;
   lastActiveAt: number;
+  /**
+   * The signed-in user as last seen, so the app can open without a connection (SRS EUC5 exc. 1).
+   * Without the photo: SecureStore keeps only about 2 KB per item.
+   */
+  user?: Omit<User, 'avatarUrl'>;
 }
 
 export async function readSession(): Promise<StoredSession | null> {

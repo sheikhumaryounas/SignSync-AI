@@ -1,24 +1,52 @@
-// Mock admin adapters for EUC9 (vocabulary & dataset) and EUC4 (monitoring).
-// Metrics here are example figures, flagged `example: true`, until ml/evaluate.py posts real runs (D5).
-import { findDuplicate, MetricsApi, SAMPLE_MAX_BYTES, SAMPLE_MIME, VocabularyApi } from '../admin';
+// Mock admin adapters for EUC9 (vocabulary & dataset) and EUC4 (monitoring). The data is real:
+// the vocabulary is the 20 signs the deployed model recognises, the test results come from
+// SignSync_Report.pdf and are then kept up to date by admins, and latency, usage and flags come
+// from the recognitions this device has made (services/recognition/recognitionLog.ts).
+import {
+  AuditApi,
+  DEFAULT_MIN_CONFIDENCE,
+  MIN_CONFIDENCE_RANGE,
+  SettingsApi,
+  checkEvaluation, findDuplicate, MetricsApi, SAMPLE_MAX_BYTES, SAMPLE_MIME, VocabularyApi } from '../admin';
 import {
   ApiError,
+  AuditCategory,
+  AuditEntry,
   DatasetSample,
+  EvaluationResults,
   FlaggedLog,
   GestureType,
   MetricsSummary,
   ModelVersion,
+  SystemSettings,
   VocabCategory,
   VocabEntry,
   VocabInput,
-  VocabStatus,
 } from '../types';
-import { delay, newId, readJson, roleOfUser, userIdFromToken, writeJson } from './store';
+import { ASL_SIGNS } from '../../recognition/aslSigns';
+import { readRecognitionLog, RecognitionLogEntry } from '../../recognition/recognitionLog';
+import {
+  ACCOUNTS_KEY,
+  AUDIT_KEY,
+  delay,
+  newId,
+  readJson,
+  roleOfUser,
+  SECURITY_ACTIONS,
+  SETTINGS_KEY,
+  StoredAudit,
+  USER_ACTIONS,
+  userIdFromToken,
+  VOCAB_KEY,
+  writeAudit,
+  writeJson,
+} from './store';
+import { REPORT_RESULTS, REPORT_VERSION } from './reportSeed';
 
-const VOCAB_KEY = 'signsync.mock.vocabulary.v1';
-const SAMPLES_KEY = 'signsync.mock.samples.v1';
-const FLAGS_KEY = 'signsync.mock.flagged.v1';
-const AUDIT_KEY = 'signsync.mock.audit.v1';
+// v2 keys: v1 held made-up example data and is no longer read.
+const SAMPLES_KEY = 'signsync.mock.samples.v2';
+const EVAL_KEY = 'signsync.mock.evaluations.v1';
+const RESOLVED_KEY = 'signsync.mock.flagsResolved.v1';
 
 async function requireAdmin(token: string): Promise<string> {
   const uid = userIdFromToken(token);
@@ -30,59 +58,30 @@ async function requireAdmin(token: string): Promise<string> {
 }
 
 // EUC9 business rule 3: every change records who made it and when.
-async function audit(actorId: string, action: string, entity: string, entityId: string, details?: object) {
-  const log = (await readJson<object[]>(AUDIT_KEY)) ?? [];
-  log.unshift({ id: newId('aud'), actorId, action, entity, entityId, details, at: new Date().toISOString() });
-  await writeJson(AUDIT_KEY, log.slice(0, 500));
+const audit = (actorId: string, action: string, entity: string, entityId: string, details?: object) =>
+  writeAudit(actorId, action, entity, entityId, details as Record<string, unknown> | undefined);
+
+async function nameOf(uid: string): Promise<string> {
+  const accounts = (await readJson<Record<string, { user: { id: string; name: string } }>>(ACCOUNTS_KEY)) ?? {};
+  return Object.values(accounts).find((a) => a.user.id === uid)?.user.name ?? 'Admin';
 }
 
 // ---------- Vocabulary ----------
 
-const seedSigns: [string, string, VocabCategory, GestureType, VocabStatus, number][] = [
-  ['Hello', 'سلام', 'greetings', 'single_hand', 'active', 142],
-  ['Thank you', 'شکریہ', 'greetings', 'single_hand', 'active', 131],
-  ['Please', 'براہ کرم', 'greetings', 'two_hand', 'active', 96],
-  ['Sorry', 'معاف کیجیے', 'greetings', 'single_hand', 'active', 74],
-  ['Goodbye', 'خدا حافظ', 'greetings', 'single_hand', 'retired', 40],
-  ['Water', 'پانی', 'daily', 'single_hand', 'active', 96],
-  ['Food', 'کھانا', 'daily', 'single_hand', 'active', 88],
-  ['Home', 'گھر', 'daily', 'two_hand', 'active', 81],
-  ['Bus', 'بس', 'daily', 'two_hand', 'active', 62],
-  ['Yes', 'ہاں', 'daily', 'single_hand', 'active', 150],
-  ['No', 'نہیں', 'daily', 'single_hand', 'active', 147],
-  ['OK', 'ٹھیک ہے', 'daily', 'single_hand', 'active', 120],
-  ['Write', 'لکھیں', 'daily', 'single_hand', 'active', 58],
-  ['Number', 'نمبر', 'daily', 'single_hand', 'active', 55],
-  ['Doctor', 'ڈاکٹر', 'medical', 'two_hand', 'training', 38],
-  ['Medicine', 'دوا', 'medical', 'single_hand', 'active', 90],
-  ['Fever', 'بخار', 'medical', 'single_hand', 'active', 84],
-  ['Headache', 'سر درد', 'medical', 'body', 'active', 70],
-  ['Hospital', 'ہسپتال', 'medical', 'two_hand', 'training', 31],
-  ['Help', 'مدد', 'emergency', 'two_hand', 'active', 120],
-  ['Pain', 'درد', 'emergency', 'body', 'active', 77],
-  ['Police', 'پولیس', 'emergency', 'two_hand', 'training', 26],
-  ['Where', 'کہاں', 'questions', 'single_hand', 'active', 99],
-  ['How', 'کیسے', 'questions', 'two_hand', 'active', 86],
-  ['What', 'کیا', 'questions', 'two_hand', 'active', 91],
-  ['Understand', 'سمجھنا', 'feelings', 'single_hand', 'active', 64],
-  ['Happy', 'خوش', 'feelings', 'body', 'active', 60],
-  ['One', 'ایک', 'numbers', 'single_hand', 'active', 110],
-  ['Two', 'دو', 'numbers', 'single_hand', 'active', 104],
-  ['Ten', 'دس', 'numbers', 'two_hand', 'active', 72],
-];
-
+// The 20 signs of the deployed model. Clip counts start at 0: they count the reference clips
+// admins add here, not the Kaggle recordings the model was trained on.
 async function loadVocab(): Promise<VocabEntry[]> {
   const stored = await readJson<VocabEntry[]>(VOCAB_KEY);
   if (stored) return stored;
   const now = new Date().toISOString();
-  const seeded = seedSigns.map(([nameEn, nameUr, category, gestureType, status, clipCount]) => ({
-    id: newId('voc'),
-    nameEn,
-    nameUr,
-    category,
-    gestureType,
-    status,
-    clipCount,
+  const seeded: VocabEntry[] = ASL_SIGNS.map((s) => ({
+    id: s.id,
+    nameEn: s.signNameEnglish,
+    nameUr: s.signNameUrdu,
+    category: s.category as VocabCategory,
+    gestureType: (s.gestureType === 'body_movement' ? 'body' : s.gestureType) as GestureType,
+    status: 'active',
+    clipCount: 0,
     updatedAt: now,
   }));
   await writeJson(VOCAB_KEY, seeded);
@@ -143,6 +142,19 @@ export const mockVocabulary: VocabularyApi = {
     return updated;
   },
 
+  async queueForTraining(token, id) {
+    await delay();
+    const uid = await requireAdmin(token);
+    const list = await loadVocab();
+    const current = list.find((v) => v.id === id);
+    if (!current) throw new ApiError('not_found', 'This sign no longer exists.');
+    const now = new Date().toISOString();
+    const updated = { ...current, retrainQueuedAt: now, updatedAt: now };
+    await writeJson(VOCAB_KEY, list.map((v) => (v.id === id ? updated : v)));
+    await audit(uid, 'vocab_queued', 'gesture_vocabulary', id);
+    return updated;
+  },
+
   async listSamples(token, id) {
     await delay(200);
     await requireAdmin(token);
@@ -174,79 +186,279 @@ export const mockVocabulary: VocabularyApi = {
 
 // ---------- Metrics ----------
 
-const versions: ModelVersion[] = [
-  { id: 'mv_120', version: 'v1.2.0', status: 'production', releasedAt: '2026-10-10' },
-  { id: 'mv_110', version: 'v1.1.0', status: 'deprecated', releasedAt: '2026-09-22' },
-  { id: 'mv_100', version: 'v1.0.0', status: 'deprecated', releasedAt: '2026-09-01' },
-];
+interface EvalStore {
+  /** Newest first. */
+  versions: ModelVersion[];
+  results: Record<string, EvaluationResults>;
+}
 
-const runs: Record<string, Omit<MetricsSummary, 'version' | 'days' | 'sessions' | 'computedAt'>> = {
-  mv_120: {
-    accuracy: 0.914, precision: 0.897, recall: 0.902, f1: 0.899,
-    perClass: [{ sign: 'Thank you', accuracy: 0.78 }, { sign: 'Doctor', accuracy: 0.81 }, { sign: 'Water', accuracy: 0.84 }, { sign: 'Help', accuracy: 0.93 }, { sign: 'Hello', accuracy: 0.97 }],
-    latency: { edgeMs: 120, networkMs: 340, inferenceMs: 85, correctionMs: 610, totalMs: 1155 },
-  },
-  mv_110: {
-    accuracy: 0.883, precision: 0.873, recall: 0.873, f1: 0.873,
-    perClass: [{ sign: 'Thank you', accuracy: 0.71 }, { sign: 'Doctor', accuracy: 0.74 }, { sign: 'Water', accuracy: 0.83 }, { sign: 'Help', accuracy: 0.9 }, { sign: 'Hello', accuracy: 0.95 }],
-    latency: { edgeMs: 130, networkMs: 350, inferenceMs: 110, correctionMs: 830, totalMs: 1420 },
-  },
-  mv_100: {
-    accuracy: 0.821, precision: 0.804, recall: 0.81, f1: 0.806,
-    perClass: [{ sign: 'Thank you', accuracy: 0.62 }, { sign: 'Doctor', accuracy: 0.66 }, { sign: 'Water', accuracy: 0.77 }, { sign: 'Help', accuracy: 0.86 }, { sign: 'Hello', accuracy: 0.92 }],
-    latency: { edgeMs: 150, networkMs: 360, inferenceMs: 140, correctionMs: 900, totalMs: 1550 },
-  },
-};
+async function loadEvals(): Promise<EvalStore> {
+  const stored = await readJson<EvalStore>(EVAL_KEY);
+  if (stored) return stored;
+  const seeded: EvalStore = {
+    versions: [REPORT_VERSION],
+    results: { [REPORT_VERSION.id]: { ...REPORT_RESULTS, updatedAt: '2026-11-18T00:00:00.000Z', updatedBy: 'SignSync_Report.pdf' } },
+  };
+  await writeJson(EVAL_KEY, seeded);
+  return seeded;
+}
 
-function seedFlags(): FlaggedLog[] {
-  const rows: [string, string | undefined, number, number][] = [
-    ['WATER', 'THANK YOU', 0.48, 0.1], ['HELP', 'DOCTOR', 0.52, 1], ['YES', undefined, 0.55, 1.4], ['FOOD', 'WATER', 0.57, 2],
-    ['HOW', 'WHAT', 0.58, 3], ['PAIN', 'HEADACHE', 0.6, 3.5], ['TWO', 'TEN', 0.61, 4], ['HOME', undefined, 0.62, 5],
-    ['FEVER', 'MEDICINE', 0.63, 6], ['SORRY', 'PLEASE', 0.64, 7], ['ONE', undefined, 0.66, 9], ['BUS', 'WHERE', 0.68, 12],
-  ];
-  return rows.map(([predictedSign, confirmedSign, confidence, daysAgo]) => ({
-    id: newId('flg'),
-    sessionRef: Math.random().toString(16).slice(2, 6).toUpperCase(),
-    predictedSign,
-    confirmedSign,
-    confidence,
-    createdAt: new Date(Date.now() - daysAgo * 86400000).toISOString(),
-    resolved: false,
-  }));
+const DAY_MS = 86400000;
+const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
+
+// SRS EUC4 post-condition 2: every opening of the dashboard is logged. Reloads inside the same
+// opening (refresh, pull down, another date range) share its visitId and are not logged again.
+// A different model version in the same opening is a view of its own (rule 2).
+async function auditView(uid: string, versionId: string, days: number, visitId?: string) {
+  if (visitId) {
+    const log = (await readJson<StoredAudit[]>(AUDIT_KEY)) ?? [];
+    const seen = log.some((e) => e.action === 'metrics_view' && e.actorId === uid && e.entityId === versionId && e.details?.visitId === visitId);
+    if (seen) return;
+  }
+  await audit(uid, 'metrics_view', 'ai_model_versions', versionId, { days, visitId });
+}
+
+async function recentRecognitions(days?: number): Promise<RecognitionLogEntry[]> {
+  const log = await readRecognitionLog();
+  if (!days) return log;
+  const since = Date.now() - days * DAY_MS;
+  return log.filter((r) => Date.parse(r.at) >= since);
 }
 
 export const mockMetrics: MetricsApi = {
   async versions(token) {
     await delay(150);
     await requireAdmin(token);
-    return versions;
+    return (await loadEvals()).versions;
   },
 
-  async summary(token, versionId, days) {
-    await delay(400);
+  async summary(token, versionId, days, options) {
+    await delay(300);
     const uid = await requireAdmin(token);
-    const version = versions.find((v) => v.id === versionId);
-    if (!version) throw new ApiError('not_found', 'Unknown model version.');
-    // EUC4 post-condition 2: every dashboard view is logged.
-    await audit(uid, 'metrics_view', 'ai_model_versions', versionId, { days });
-    return { ...runs[versionId], version, days, sessions: Math.round(days * 9.4), computedAt: new Date().toISOString(), example: true };
+    const store = await loadEvals();
+    const version = store.versions.find((v) => v.id === versionId);
+    const results = store.results[versionId];
+    if (!version || !results) throw new ApiError('not_found', 'Unknown model version.');
+
+    // Latency, inference time and usage: real recognitions on this device in the chosen period.
+    const recent = await recentRecognitions(days);
+    const avg = (pick: (r: RecognitionLogEntry) => number | undefined) => {
+      const xs = recent.map(pick).filter((x): x is number => typeof x === 'number');
+      return xs.length ? mean(xs) : 0;
+    };
+    let latency: MetricsSummary['latency'] = null;
+    if (recent.length) {
+      const totalMs = avg((r) => r.totalMs);
+      const serverMs = avg((r) => r.serverMs);
+      const inferenceMs = avg((r) => r.inferenceMs);
+      // Older servers only sent their total; then the whole server time counts as landmarks.
+      const landmarkMs = avg((r) => r.landmarkMs ?? (r.serverMs !== undefined ? r.serverMs - (r.inferenceMs ?? 0) : undefined));
+      latency = {
+        totalMs: Math.round(totalMs),
+        networkMs: Math.max(0, Math.round(totalMs - serverMs)),
+        landmarkMs: Math.round(landmarkMs),
+        inferenceMs: Math.round(inferenceMs * 10) / 10,
+      };
+    }
+    const models = [...new Set(recent.map((r) => r.model).filter((m): m is string => !!m))];
+
+    // EUC4 post-condition 2: every dashboard view is logged, with its model version (rule 2).
+    if (options?.audit !== false) await auditView(uid, versionId, days, options?.visitId);
+    return {
+      version,
+      days,
+      results,
+      accuracy: results.accuracy,
+      precision: results.precision,
+      recall: results.recall,
+      f1: results.f1,
+      perClass: results.perSign.map((s) => ({ sign: s.sign, accuracy: s.recall })),
+      latency,
+      sessions: recent.length,
+      models,
+      computedAt: new Date().toISOString(),
+    };
   },
 
-  async flagged(token) {
-    await delay(250);
+  // Real recognitions the server judged unreliable, so the signer was asked to sign again.
+  // SRS EUC4 step 6: the date range filters these too.
+  async flagged(token, days) {
+    await delay(200);
     await requireAdmin(token);
-    const stored = await readJson<FlaggedLog[]>(FLAGS_KEY);
-    if (stored) return stored;
-    const seeded = seedFlags();
-    await writeJson(FLAGS_KEY, seeded);
-    return seeded;
+    const resolved = new Set((await readJson<string[]>(RESOLVED_KEY)) ?? []);
+    return (await recentRecognitions(days))
+      .filter((r) => !r.accepted)
+      .map((r) => ({
+        id: r.id,
+        sessionRef: r.id.slice(-4).toUpperCase(),
+        predictedSign: r.label,
+        confidence: r.confidence,
+        createdAt: r.at,
+        resolved: resolved.has(r.id),
+      }));
   },
 
   async resolveFlag(token, id) {
     await delay(200);
     const uid = await requireAdmin(token);
-    const list = (await readJson<FlaggedLog[]>(FLAGS_KEY)) ?? [];
-    await writeJson(FLAGS_KEY, list.map((f) => (f.id === id ? { ...f, resolved: true } : f)));
+    const resolved = (await readJson<string[]>(RESOLVED_KEY)) ?? [];
+    if (!resolved.includes(id)) await writeJson(RESOLVED_KEY, [...resolved, id]);
     await audit(uid, 'flag_resolve', 'performance_logs', id);
+  },
+
+  async publishResults(token, input, versionId) {
+    await delay();
+    const uid = await requireAdmin(token);
+    const bad = checkEvaluation(input);
+    if (bad) throw new ApiError('validation', `Check the value of ${bad}.`, { field: bad, validation: 'results_invalid' });
+
+    const store = await loadEvals();
+    const name = input.version.trim();
+    const clash = store.versions.find((v) => v.id !== versionId && v.version.toLowerCase() === name.toLowerCase());
+    if (clash) throw new ApiError('duplicate', `"${clash.version}" already exists.`, { field: 'version', validation: clash.id });
+
+    const { version: _v, releasedAt, serverModel: rawModel, ...figures } = input;
+    const serverModel = rawModel?.trim() || undefined;
+    const results: EvaluationResults = { ...figures, updatedAt: new Date().toISOString(), updatedBy: await nameOf(uid) };
+
+    let saved: ModelVersion;
+    if (versionId) {
+      const current = store.versions.find((v) => v.id === versionId);
+      if (!current) throw new ApiError('not_found', 'Unknown model version.');
+      saved = { ...current, version: name, releasedAt, serverModel };
+      store.versions = store.versions.map((v) => (v.id === versionId ? saved : v));
+    } else {
+      // The new results become production; the previous production version is kept for comparison.
+      saved = { id: newId('mv'), version: name, status: 'production', releasedAt, serverModel };
+      store.versions = [saved, ...store.versions.map((v) => (v.status === 'production' ? { ...v, status: 'deprecated' as const } : v))];
+    }
+    store.results[saved.id] = results;
+    await writeJson(EVAL_KEY, store);
+    await audit(uid, versionId ? 'results_update' : 'results_publish', 'evaluation_runs', saved.id, { version: name, accuracy: input.accuracy });
+    return saved;
+  },
+};
+
+// ---------- Audit log ----------
+
+const SECURITY = SECURITY_ACTIONS;
+const USER = USER_ACTIONS;
+const categoryOf = (action: string): AuditCategory =>
+  action === 'repeated_failures'
+    ? 'recognition'
+    : SECURITY.has(action)
+      ? 'security'
+      : USER.has(action)
+        ? 'user'
+        : action === 'metrics_view'
+          ? 'view'
+          : 'change';
+
+// The stored log keeps ids; the admin reads names. Each entry is resolved against the
+// accounts, the vocabulary, the model versions and the recognition log.
+export const mockAudit: AuditApi = {
+  async list(token) {
+    await delay(200);
+    await requireAdmin(token);
+    const [log, accounts, vocab, evals, recognitions] = await Promise.all([
+      readJson<StoredAudit[]>(AUDIT_KEY),
+      readJson<Record<string, { user: { id: string; name: string } }>>(ACCOUNTS_KEY),
+      loadVocab(),
+      loadEvals(),
+      readRecognitionLog(),
+    ]);
+    const names = new Map(Object.values(accounts ?? {}).map((a) => [a.user.id, a.user.name]));
+    const signs = new Map(vocab.map((v) => [v.id, v]));
+    const versionName = (id: string) => evals.versions.find((v) => v.id === id)?.version;
+
+    const fromAudit = (log ?? []).map((e): AuditEntry => {
+      const d = e.details ?? {};
+      const entry: AuditEntry = {
+        id: e.id,
+        at: e.at,
+        actorName: names.get(e.actorId) ?? e.actorId,
+        action: e.action,
+        category: categoryOf(e.action),
+      };
+      const sign = (id: unknown) => (typeof id === 'string' ? signs.get(id) : undefined);
+      if (e.action.startsWith('vocab_')) {
+        const v = sign(e.entityId);
+        entry.subject = v?.nameEn ?? (d.nameEn as string | undefined);
+        entry.subjectUr = v?.nameUr ?? (d.nameUr as string | undefined);
+      } else if (e.action === 'sample_add') {
+        const v = sign(d.vocabId);
+        entry.subject = v?.nameEn;
+        entry.subjectUr = v?.nameUr;
+        entry.fileName = d.fileName as string | undefined;
+      } else if (e.action === 'results_publish' || e.action === 'results_update') {
+        entry.subject = (d.version as string | undefined) ?? versionName(e.entityId);
+      } else if (e.action === 'metrics_view') {
+        entry.subject = versionName(e.entityId);
+        entry.days = typeof d.days === 'number' ? d.days : undefined;
+      } else if (e.action === 'flag_resolve') {
+        const label = recognitions.find((r) => r.id === e.entityId)?.label;
+        const v = label ? signs.get(`asl_${label}`) : undefined;
+        entry.subject = v?.nameEn ?? label;
+        entry.subjectUr = v?.nameUr ?? label;
+      } else if (e.action === 'settings_update') {
+        const pctOf = (x: unknown) => (typeof x === 'number' ? `${Math.round(x * 100)}%` : '?');
+        entry.subject = `${pctOf(d.from)} → ${pctOf(d.to)}`;
+      } else if (USER.has(e.action) || SECURITY.has(e.action)) {
+        entry.email = d.email as string | undefined;
+        entry.role = d.role as string | undefined;
+        entry.oldEmail = d.oldEmail as string | undefined;
+        entry.nameChanged = d.nameChanged as boolean | undefined;
+        entry.photoChanged = d.photoChanged as boolean | undefined;
+        entry.attemptsLeft = d.attemptsLeft as number | undefined;
+      }
+      return entry;
+    });
+
+    // Signs made in the app, from the recognition log. Anonymous on purpose: the log records no
+    // user, so an admin never sees who signed what (SRS EUC4 rule 1, EUC5, EUC8 rule 1, 2.5.5).
+    // Entries saved before this change may still carry a user id; it is ignored here.
+    const fromRecognitions = recognitions.map((r): AuditEntry => {
+      const v = signs.get(`asl_${r.label}`);
+      return {
+        id: r.id,
+        at: r.at,
+        actorName: '',
+        action: r.accepted ? 'sign_recognised' : 'sign_rejected',
+        category: 'recognition',
+        subject: v?.nameEn ?? r.label,
+        subjectUr: v?.nameUr ?? r.label,
+        confidence: r.confidence,
+      };
+    });
+
+    return [...fromAudit, ...fromRecognitions].sort((a, b) => b.at.localeCompare(a.at));
+  },
+};
+
+// ---------- System settings ----------
+
+export const mockSettings: SettingsApi = {
+  async get(token) {
+    await delay(150);
+    await requireAdmin(token);
+    const stored = await readJson<SystemSettings>(SETTINGS_KEY);
+    return stored ?? { minConfidence: DEFAULT_MIN_CONFIDENCE };
+  },
+
+  async update(token, { minConfidence }) {
+    await delay();
+    const uid = await requireAdmin(token);
+    const { min, max } = MIN_CONFIDENCE_RANGE;
+    // A small tolerance, because 0.05 steps are not exact in floating point.
+    if (!Number.isFinite(minConfidence) || minConfidence < min - 1e-9 || minConfidence > max + 1e-9) {
+      throw new ApiError('validation', `The threshold must be between ${min * 100}% and ${max * 100}%.`, { field: 'minConfidence', validation: 'threshold_range' });
+    }
+    const value = Math.round(minConfidence * 100) / 100;
+    const before = (await readJson<SystemSettings>(SETTINGS_KEY))?.minConfidence ?? DEFAULT_MIN_CONFIDENCE;
+    const saved: SystemSettings = { minConfidence: value, updatedAt: new Date().toISOString(), updatedBy: await nameOf(uid) };
+    await writeJson(SETTINGS_KEY, saved);
+    // A change like any other admin change: who, when, from what to what.
+    await audit(uid, 'settings_update', 'system_settings', 'minConfidence', { from: before, to: value });
+    return saved;
   },
 };

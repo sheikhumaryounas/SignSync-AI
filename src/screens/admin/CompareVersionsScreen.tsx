@@ -7,7 +7,7 @@ import { useAuth } from '../../context/AuthContext';
 import { apiErrorText, StringKey, useI18n } from '../../i18n';
 import { api, MetricsSummary, ModelVersion } from '../../services/api';
 import { RootStackParamList } from '../../types';
-import { pct, signed } from './metricsFormat';
+import { pct, signed, signLabel } from './metricsFormat';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'CompareVersions'>;
 
@@ -22,7 +22,7 @@ interface Row {
 // EUC4 alt-flow 6.1 / TC-ADM-06: two model versions side by side.
 export default function CompareVersionsScreen({ navigation, route }: Props) {
   const { accessToken } = useAuth();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const days = route.params?.days ?? 30;
   const [versions, setVersions] = useState<ModelVersion[]>([]);
   const [aId, setAId] = useState(route.params?.a ?? null);
@@ -30,6 +30,8 @@ export default function CompareVersionsScreen({ navigation, route }: Props) {
   const [a, setA] = useState<MetricsSummary | null>(null);
   const [b, setB] = useState<MetricsSummary | null>(null);
   const [error, setError] = useState<string>();
+  // One opening of this screen is one view per version shown, however often the versions are switched back.
+  const [visitId] = useState(() => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`);
 
   useEffect(() => {
     if (!accessToken) return;
@@ -43,13 +45,13 @@ export default function CompareVersionsScreen({ navigation, route }: Props) {
   useEffect(() => {
     if (!accessToken || !aId || !bId) return;
     setError(undefined);
-    Promise.all([api.metrics.summary(accessToken, aId, days), api.metrics.summary(accessToken, bId, days)])
+    Promise.all([api.metrics.summary(accessToken, aId, days, { visitId }), api.metrics.summary(accessToken, bId, days, { visitId })])
       .then(([sa, sb]) => {
         setA(sa);
         setB(sb);
       })
       .catch((e) => setError(apiErrorText(e, t)));
-  }, [accessToken, aId, bId, days, t]);
+  }, [accessToken, aId, bId, days, t, visitId]);
 
   // Tapping a side moves it to the next version that isn't already on the other side.
   const cycle = (current: string | null, other: string | null) => {
@@ -65,6 +67,7 @@ export default function CompareVersionsScreen({ navigation, route }: Props) {
   const rows: Row[] =
     a && b
       ? [
+          // Test results only: latency is measured on the device, not per model version.
           ...(['accuracy', 'precision', 'recall', 'f1'] as const).map((k) => ({
             label: `metrics.${k}` as StringKey,
             a: pct(a[k]),
@@ -72,20 +75,6 @@ export default function CompareVersionsScreen({ navigation, route }: Props) {
             diff: signed((a[k] - b[k]) * 100),
             better: a[k] >= b[k],
           })),
-          {
-            label: 'metrics.latency',
-            a: `${(a.latency.totalMs / 1000).toFixed(2)} s`,
-            b: `${(b.latency.totalMs / 1000).toFixed(2)} s`,
-            diff: `${signed((a.latency.totalMs - b.latency.totalMs) / 1000, 2)} s`,
-            better: a.latency.totalMs <= b.latency.totalMs,
-          },
-          {
-            label: 'metrics.inference',
-            a: `${a.latency.inferenceMs} ms`,
-            b: `${b.latency.inferenceMs} ms`,
-            diff: `${signed(a.latency.inferenceMs - b.latency.inferenceMs, 0)} ms`,
-            better: a.latency.inferenceMs <= b.latency.inferenceMs,
-          },
         ]
       : [];
 
@@ -119,8 +108,10 @@ export default function CompareVersionsScreen({ navigation, route }: Props) {
       </AppText>
 
       {error ? <Notice tone="error" message={error} /> : null}
-      {a?.example ? <Notice message={t('metrics.example')} /> : null}
+      {versions.length === 1 ? <Notice message={t('compare.needTwo')} /> : null}
 
+      {versions.length > 1 ? (
+      <>
       <Card style={styles.table}>
         <View style={[styles.tr, styles.th]}>
           <AppText variant="label" style={styles.c1}>{t('compare.metric')}</AppText>
@@ -149,7 +140,7 @@ export default function CompareVersionsScreen({ navigation, route }: Props) {
           return (
             <View key={w.sign} style={styles.barRow}>
               <AppText variant="bodySm" style={styles.barLabel} numberOfLines={1}>
-                {w.sign}
+                {signLabel(w.sign, lang)}
               </AppText>
               <View style={styles.pair}>
                 <View style={[styles.bar, { width: `${w.accuracy * 100}%`, backgroundColor: palette.navy }]} />
@@ -170,6 +161,8 @@ export default function CompareVersionsScreen({ navigation, route }: Props) {
           </View>
         </View>
       </Card>
+      </>
+      ) : null}
     </Screen>
   );
 }

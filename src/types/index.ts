@@ -83,6 +83,7 @@ export type UserTabParamList = {
 export type AdminTabParamList = {
   AdminDashboard: { initialTab?: 'metrics' | 'vocabulary' } | undefined;
   Vocabulary: undefined;
+  Logs: undefined;
   Preferences: undefined;
   Profile: undefined;
 };
@@ -95,6 +96,8 @@ export type RootStackParamList = {
   Register: undefined;
   SessionDetail: { id: string };
   CompareVersions: { a?: string | null; b?: string | null; days?: number } | undefined;
+  /** Without versionId: add results as a new version. With it: correct that version. */
+  UpdateResults: { versionId?: string } | undefined;
   SignRecognition: { initialMode?: 'live' | 'practice'; targetSignId?: string } | undefined;
   VoiceSign: undefined;
   TextToSign: undefined;

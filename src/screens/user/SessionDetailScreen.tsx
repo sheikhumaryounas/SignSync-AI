@@ -64,7 +64,9 @@ export default function SessionDetailScreen({ navigation, route }: Props) {
       {missing ? (
         <EmptyState icon="alert-circle-outline" title={t('session.notFound')} message={t('history.noResultsMsg')} />
       ) : session ? (
-        <>
+        // Title and chips, then the thread: one block, so the screen's own spacing does not
+        // apply inside it. The gaps below set the rhythm instead.
+        <View style={styles.body}>
           <View style={styles.titleBlock}>
             <AppText variant="title" accessibilityRole="header">
               {session.title}
@@ -75,10 +77,12 @@ export default function SessionDetailScreen({ navigation, route }: Props) {
               <Chip label={durationLabel(session.startedAt, session.endedAt)} />
             </View>
           </View>
-          {session.records.map((r) => (
-            <Bubble key={r.id} record={r} outputLanguage={prefs.outputLanguage} />
-          ))}
-        </>
+          <View style={styles.thread}>
+            {session.records.map((r) => (
+              <Bubble key={r.id} record={r} outputLanguage={prefs.outputLanguage} />
+            ))}
+          </View>
+        </View>
       ) : null}
 
       <ConfirmDialog
@@ -142,7 +146,10 @@ const styles = themedStyles(() => ({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
+  // More space between the title block and the thread than between messages, so each reads as a group.
+  body: { gap: spacing.xl },
   titleBlock: { gap: spacing.sm },
+  thread: { gap: spacing.md },
   chips: { flexWrap: 'wrap', gap: spacing.sm },
   bubble: {
     maxWidth: '88%',

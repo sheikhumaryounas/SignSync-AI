@@ -12,7 +12,7 @@ import { HeaderBar } from '../../components/preview/HeaderBar';
 import { SignAvatarComponent } from '../../components/preview/SignAvatarComponent';
 import { SignSequenceCard } from '../../components/preview/SignSequenceCard';
 import { AudioWaveformVisualizer } from '../../components/preview/AudioWaveformVisualizer';
-import { mapTextToSignSequence, signNameEn } from '../../services/preview/aiEngine';
+import { bilingualText, mapTextToSignSequence, signNameEn } from '../../services/preview/aiEngine';
 import { quickPhrases } from '../../services/preview/mockData';
 import { isUrduText } from '../../utils/format';
 
@@ -21,7 +21,7 @@ type SpeechLanguage = 'ur' | 'en';
 
 export default function VoiceSignScreen({ navigation }: Props) {
   const { preferences, addSession } = usePreview();
-  const { notify } = useFeedback();
+  const { notify, haptic } = useFeedback();
   const { t, lang } = useI18n();
   const { row } = useDirection();
   const openedAt = useRef(Date.now());
@@ -49,8 +49,11 @@ export default function VoiceSignScreen({ navigation }: Props) {
     setListening(true);
     timer.current = setTimeout(() => {
       const sample = quickPhrases[Math.floor(Math.random() * quickPhrases.length)];
-      setText(speechLanguage === 'ur' ? sample.ur : sample.en);
+      const heard = speechLanguage === 'ur' ? sample.ur : sample.en;
+      setText(heard);
       setListening(false);
+      // The signs are ready for the Deaf user; a warning if some words cannot be signed (SRS 3.2.5).
+      haptic(mapTextToSignSequence(heard).unsupportedWords.length ? 'warning' : 'success');
     }, 2200);
   };
 
@@ -65,8 +68,9 @@ export default function VoiceSignScreen({ navigation }: Props) {
       title: `${t('home.modeSpeak')}: ${input.slice(0, 24)}`,
       modality: 'speech_to_sign',
       inputText: input,
-      outputTextUrdu: input,
-      outputTextEnglish: input,
+      // The text in its own language, the meaning of its signs in the other (SRS 3.2.4).
+      outputTextUrdu: bilingualText(input).urdu,
+      outputTextEnglish: bilingualText(input).english,
       signSequence: supportedSigns.map(signNameEn),
       averageConfidence: 1,
       duration: `${Math.max(1, Math.round((Date.now() - openedAt.current) / 1000))}s`,

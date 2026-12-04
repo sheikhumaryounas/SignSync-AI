@@ -1,11 +1,45 @@
 import { AuthApi } from './auth';
 import { HistoryApi } from './history';
 import { PreferencesApi } from './preferences';
-import { MetricsApi, VocabularyApi } from './admin';
+import { AuditApi, MetricsApi, SettingsApi, VocabularyApi } from './admin';
 import { mockAuth } from './mock/authMock';
 import { mockHistory } from './mock/historyMock';
 import { mockPreferences } from './mock/preferencesMock';
-import { mockMetrics, mockVocabulary } from './mock/adminMock';
+import { mockAudit, mockMetrics, mockSettings, mockVocabulary } from './mock/adminMock';
+import { ApiError } from './types';
+
+/**
+ * Hooks the auth layer sets once. onUnauthorized: any call found the session expired or revoked
+ * (SRS EUC5 exception 2), so the user is signed out and asked to sign in again. onActivity: a call
+ * succeeded, which counts as activity for the 24-hour inactivity rule (EUC5 rule 2).
+ */
+const hooks: { onUnauthorized?: () => void; onActivity?: () => void } = {};
+export function setApiHooks(next: typeof hooks) {
+  Object.assign(hooks, next);
+}
+
+// Wraps every method of an adapter with the hooks above; the adapters themselves do not change.
+function guarded<T extends object>(adapter: T): T {
+  const out = {} as T;
+  for (const key of Object.keys(adapter) as (keyof T)[]) {
+    const fn = adapter[key];
+    if (typeof fn !== 'function') {
+      out[key] = fn;
+      continue;
+    }
+    out[key] = (async (...args: unknown[]) => {
+      try {
+        const result = await (fn as (...a: unknown[]) => Promise<unknown>).apply(adapter, args);
+        hooks.onActivity?.();
+        return result;
+      } catch (e) {
+        if (e instanceof ApiError && e.code === 'unauthorized') hooks.onUnauthorized?.();
+        throw e;
+      }
+    }) as T[keyof T];
+  }
+  return out;
+}
 
 // Single entry point for data. Screens call `api.*` and never know which adapter is behind it.
 // Phase D swaps each module from its mock adapter to the HTTP adapter one at a time.
@@ -15,17 +49,21 @@ export const api: {
   history: HistoryApi;
   vocabulary: VocabularyApi;
   metrics: MetricsApi;
+  audit: AuditApi;
+  settings: SettingsApi;
 } = {
-  auth: mockAuth,
-  preferences: mockPreferences,
-  history: mockHistory,
-  vocabulary: mockVocabulary,
-  metrics: mockMetrics,
+  auth: guarded(mockAuth),
+  preferences: guarded(mockPreferences),
+  history: guarded(mockHistory),
+  vocabulary: guarded(mockVocabulary),
+  metrics: guarded(mockMetrics),
+  audit: guarded(mockAudit),
+  settings: guarded(mockSettings),
 };
 
 export * from './types';
-export { validateEmail, validatePassword, validateName, passwordStrength, PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH, NAME_MAX_LENGTH, EMAIL_MAX_LENGTH } from './auth';
+export { validateEmail, validatePassword, validateName, validatePhone, validateIdentifier, normalizePhone, isEmailIdentifier, passwordStrength, PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH, NAME_MAX_LENGTH, EMAIL_MAX_LENGTH } from './auth';
 export type { ValidationCode } from './auth';
 export { hasFeedbackChannel, defaultSettingsFor, sameSettings } from './preferences';
 export { HISTORY_PAGE_SIZE } from './history';
-export { findDuplicate, LATENCY_BUDGET_MS, SAMPLE_MAX_BYTES, SAMPLE_MIME } from './admin';
+export { DEFAULT_MIN_CONFIDENCE, findDuplicate, LATENCY_BUDGET_MS, MIN_CONFIDENCE_RANGE, SAMPLE_MAX_BYTES, SAMPLE_MIME } from './admin';

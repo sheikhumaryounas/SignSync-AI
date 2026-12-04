@@ -64,6 +64,8 @@ export default function VocabularyScreen() {
           </View>
           {list ? <Chip label={t('vocab.count', { n: list.length })} tone="teal" /> : null}
         </View>
+        {/* What each status means for recognition, so the list is not read as more than it is. */}
+        <AppText variant="caption">{t('vocab.note')}</AppText>
         <SegmentedControl<VocabStatus>
           accessibilityLabel={t('vocab.title')}
           value={status}
@@ -97,6 +99,7 @@ export default function VocabularyScreen() {
               </View>
               <AppText variant="caption" numberOfLines={1}>
                 {t(`cat.${item.category}` as StringKey)} · {item.clipCount === 1 ? t('vocab.oneClip') : t('vocab.clips', { n: item.clipCount })}
+                {item.retrainQueuedAt ? ` · ${t('vocab.queued')}` : ''}
               </AppText>
             </View>
             <StatusPill label={t(`status.${item.status}` as StringKey)} tone={statusTone[item.status]} />

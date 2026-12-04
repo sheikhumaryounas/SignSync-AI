@@ -11,6 +11,8 @@ export interface ProfileUpdate {
   email: string;
   /** A data: URI for a new photo, null to remove it, undefined to leave it as is. */
   avatarUrl?: string | null;
+  /** Required to change the sign-in email: whoever holds the phone must still know the password. */
+  currentPassword?: string;
 }
 
 export type SelfRegisterRole = Exclude<UserRole, 'admin'>;
@@ -18,6 +20,8 @@ export type SelfRegisterRole = Exclude<UserRole, 'admin'>;
 export interface RegisterInput {
   name: string;
   email: string;
+  /** Optional (SRS 3.2.1 "email/phone"); stored as +<country><number>, e.g. +923001234567. */
+  phone?: string;
   password: string;
   role: SelfRegisterRole;
   outputLanguage: OutputLanguage;
@@ -117,6 +121,8 @@ export interface VocabEntry {
   status: VocabStatus;
   clipCount: number;
   updatedAt: string;
+  /** An active sign marked for the next training run. It stays active and recognised meanwhile. */
+  retrainQueuedAt?: string;
 }
 
 export interface VocabInput {
@@ -132,6 +138,8 @@ export interface NewSample {
   mimeType: string;
   source: 'project' | 'public_dataset';
   consentRecorded: boolean;
+  /** Where the clip itself is kept (the app's documents folder in the mock; the dataset store later). */
+  fileUri?: string;
 }
 
 export interface DatasetSample extends NewSample {
@@ -147,26 +155,76 @@ export interface ModelVersion {
   version: string;
   status: 'production' | 'staging' | 'deprecated';
   releasedAt: string;
+  /** The model id the recognition server reports for this version, e.g. "asl20_conformer_face". */
+  serverModel?: string;
 }
 
+/** Averages over real recognitions in the chosen period. */
 export interface LatencyBreakdown {
-  edgeMs: number;
+  /** Upload and download: total minus the server's own time. */
   networkMs: number;
+  /** On the server: hand, face and body landmarks (MediaPipe). */
+  landmarkMs: number;
+  /** On the server: the recognition model alone (SRS "inference time"). */
   inferenceMs: number;
-  correctionMs: number;
+  /** From the end of recording to the answer. */
   totalMs: number;
+}
+
+/** One sign's test results. Recall is the same as that sign's accuracy. */
+export interface SignScore {
+  /** Model class name, for example "thankyou". */
+  sign: string;
+  precision: number;
+  recall: number;
+  f1: number;
+  /** Test recordings of this sign. */
+  recordings: number;
+}
+
+/**
+ * Test results of one model version, as an admin enters them from the evaluation report.
+ * Fractions 0–1. Precision, recall and F1 are macro averages over the signs.
+ */
+export interface EvaluationResults {
+  accuracy: number;
+  precision: number;
+  recall: number;
+  f1: number;
+  trainAccuracy?: number;
+  valAccuracy?: number;
+  stressAccuracy?: number;
+  testRecordings: number;
+  testSigners: number;
+  perSign: SignScore[];
+  /** Most common mistakes on the test set: true sign → predicted sign. */
+  mistakes: { actual: string; predicted: string; count: number }[];
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export interface EvaluationInput extends Omit<EvaluationResults, 'updatedAt' | 'updatedBy'> {
+  version: string;
+  releasedAt: string;
+  serverModel?: string;
 }
 
 export interface MetricsSummary {
   version: ModelVersion;
   days: number;
+  /** The version's test results, from its evaluation report. */
+  results: EvaluationResults;
   accuracy: number;
   precision: number;
   recall: number;
   f1: number;
   perClass: { sign: string; accuracy: number }[];
-  latency: LatencyBreakdown;
+  /** Real recognitions in the chosen period; null when there were none. */
+  latency: LatencyBreakdown | null;
+  /** Signs recognised in the chosen period. */
   sessions: number;
+  /** Models that answered in the chosen period (SRS EUC4 rule 2: metrics tied to a model). */
+  models: string[];
   computedAt: string;
   /** Set when the dashboard shows the last cached result because the service did not answer. */
   stale?: boolean;
@@ -182,6 +240,53 @@ export interface FlaggedLog {
   confidence: number;
   createdAt: string;
   resolved: boolean;
+}
+
+// ---------- System settings (SRS EUC3 special requirement 2) ----------
+
+export interface SystemSettings {
+  /** Signs below this confidence (0–1) are rejected and the signer is asked to repeat. */
+  minConfidence: number;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+// ---------- Audit log (SRS EUC4 post-condition 2 and exception 2, EUC9 business rule 3) ----------
+
+/**
+ * change: admin edits to vocabulary, dataset or results. view: metrics opened.
+ * user: sign-up, sign-in and profile changes. recognition: signs a user made.
+ * security: wrong passwords, paused sign-in and denied admin access.
+ */
+export type AuditCategory = 'change' | 'view' | 'user' | 'recognition' | 'security';
+
+export interface AuditEntry {
+  id: string;
+  at: string;
+  /** Who did it: the admin, or for access denied the account that tried. */
+  actorName: string;
+  /** For example "vocab_retired", "results_publish", "metrics_view", "access_denied". */
+  action: string;
+  category: AuditCategory;
+  /** What it was about, such as a sign or a model version, in English and Urdu. */
+  subject?: string;
+  subjectUr?: string;
+  /** metrics_view: the date range that was opened. */
+  days?: number;
+  /** sample_add: the clip's file name. */
+  fileName?: string;
+  /** User events: the account's email (or the email typed for a failed sign-in). */
+  email?: string;
+  /** user_signup: the role chosen. */
+  role?: string;
+  /** profile_update: what changed. */
+  oldEmail?: string;
+  nameChanged?: boolean;
+  photoChanged?: boolean;
+  /** login_failed: tries left before sign-in is paused. */
+  attemptsLeft?: number;
+  /** Recognitions: the model's confidence in its answer. */
+  confidence?: number;
 }
 
 // Error codes shared by the mock adapter and the FastAPI backend ({"error": {"code", "message"}}).

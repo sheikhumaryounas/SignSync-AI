@@ -7,7 +7,7 @@ import { palette, spacing, useDirection, themedStyles, weight } from '../../them
 import { AppText, Button, Chip, EmptyState, FadeIn, Input, ListSectionTitle, Stagger } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
 import { usePreferences } from '../../context/PreferencesContext';
-import { StringKey, useI18n } from '../../i18n';
+import { apiErrorText, StringKey, useI18n } from '../../i18n';
 import { api, Modality, SessionSummary } from '../../services/api';
 import { dayKey, dayLabel, linesFor, modalityIcon, timeLabel } from '../../utils/format';
 
@@ -16,6 +16,8 @@ const filters: { value: Modality | undefined; label: StringKey }[] = [
   { value: 'sign_to_text', label: 'mod.sign_to_text' },
   { value: 'speech_to_sign', label: 'mod.speech_to_sign' },
   { value: 'text_to_sign', label: 'mod.text_to_sign' },
+  // Conversations are saved too, so they need their own filter.
+  { value: 'bidirectional', label: 'mod.bidirectional' },
 ];
 
 export default function HistoryScreen() {
@@ -30,6 +32,8 @@ export default function HistoryScreen() {
   const [items, setItems] = useState<SessionSummary[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+  // The real reason, not always "unable to connect".
+  const [errorText, setErrorText] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const loadingMore = useRef(false);
 
@@ -50,14 +54,17 @@ export default function HistoryScreen() {
         setItems((prev) => (mode === 'more' ? [...prev, ...page.items] : page.items));
         setCursor(page.nextCursor);
         setState('ready');
-      } catch {
-        if (mode !== 'more') setState('error');
+      } catch (e) {
+        if (mode !== 'more') {
+          setErrorText(apiErrorText(e, t));
+          setState('error');
+        }
       } finally {
         loadingMore.current = false;
         setRefreshing(false);
       }
     },
-    [accessToken, modality, query, cursor]
+    [accessToken, modality, query, cursor, t]
   );
 
   // Reload when filters change and whenever the tab comes back into view (e.g. after a delete).
@@ -126,7 +133,7 @@ export default function HistoryScreen() {
               <Pressable
                 onPress={() => navigation.navigate('SessionDetail', { id: item.id })}
                 accessibilityRole="button"
-                accessibilityLabel={item.title}
+                accessibilityLabel={[item.title, t(`mod.${item.modality}` as StringKey), timeLabel(item.startedAt, lang), preview].filter(Boolean).join(', ')}
                 android_ripple={{ color: palette.line }}
                 style={({ pressed }) => [styles.item, row, pressed ? styles.pressed : null]}
               >
@@ -155,7 +162,7 @@ export default function HistoryScreen() {
         ListEmptyComponent={
           state === 'loading' ? undefined : <View style={styles.emptyWrap}>{state === 'error' ? (
             <View style={styles.empty}>
-              <EmptyState icon="cloud-offline-outline" title={t('history.loadError')} message={t('error.network')} />
+              <EmptyState icon="cloud-offline-outline" title={t('history.loadError')} message={errorText || t('error.network')} />
               <Button title={t('common.retry')} variant="ghost" onPress={() => load('reset')} />
             </View>
           ) : filtered ? (

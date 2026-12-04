@@ -5,10 +5,13 @@ import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SignVocabularyItem } from '../../types';
 import { aslSign } from './aslSigns';
+import { logRecognition } from './recognitionLog';
+import { recognitionThreshold, retiredSignIds } from '../api/mock/store';
 
 const PORT = 8000;
 
 // The model's own cut-off (server/pipeline/README.md): answers below 50% are not shown.
+// An admin can change it in Settings (SRS EUC3); see recognitionThreshold().
 export const SIGN_CONFIDENCE_THRESHOLD = 0.5;
 const TIMEOUT_MS = 45000;
 
@@ -169,6 +172,8 @@ export async function testSignServer(url: string): Promise<boolean> {
 }
 
 export interface ModelInfo {
+  /** The model the server runs, e.g. "asl20_conformer_face". Missing from older servers. */
+  id?: string;
   name: string;
   language: string;
   testAccuracy: number;
@@ -229,23 +234,63 @@ export async function recognizeSignVideo(uri: string): Promise<SignResult> {
     // React Native's FormData takes a file as { uri, name, type }.
     form.append('video', { uri, name: `sign.${type === 'video/quicktime' ? 'mov' : 'mp4'}`, type } as unknown as Blob);
   }
+  // The admin's confidence threshold (SRS EUC3). Without one, the server uses its default.
+  const threshold = await recognitionThreshold();
+  if (threshold !== undefined) form.append('min_confidence', String(threshold));
 
   const started = Date.now();
-  const { status, body } = await postForm('/recognize', form);
+  // SRS 3.3.2: a failed call is retried once before the signer sees an error. Only failures a
+  // second try can fix: a dropped connection or a server error. A timeout is not retried (the
+  // signer would wait twice as long), nor are answers about the clip itself (no hands, bad video).
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  let res: { status: number; body: any };
+  try {
+    res = await postForm('/recognize', form);
+    if (res.status >= 500 && res.body?.error?.code !== 'server_starting') {
+      await wait(800);
+      res = await postForm('/recognize', form);
+    }
+  } catch (e) {
+    if (!(e instanceof SignApiError && e.code === 'unreachable')) throw e;
+    await wait(800);
+    res = await postForm('/recognize', form);
+  }
+  const { status, body } = res;
   if (status < 200 || status >= 300) {
     const code = body?.error?.code as SignErrorCode | undefined;
     const known: SignErrorCode[] = ['no_hands', 'no_body', 'bad_video', 'too_large', 'server_down', 'server_starting'];
     throw new SignApiError(code && known.includes(code) ? code : 'unknown', body?.error?.message ?? `HTTP ${status}`);
   }
 
-  const guesses: SignGuess[] = (body?.predictions ?? [])
+  const all: SignGuess[] = (body?.predictions ?? [])
     .map((p: { label: string; confidence: number }) => {
       const sign = aslSign(p.label);
       return sign ? { sign, confidence: p.confidence } : null;
     })
     .filter(Boolean);
-  if (guesses.length === 0) throw new SignApiError('unknown', 'The server returned no answer.');
+  if (all.length === 0) throw new SignApiError('unknown', 'The server returned no answer.');
   // Older servers send no verdict: fall back to the model's own 50% cut-off.
-  const accepted = typeof body?.accepted === 'boolean' ? body.accepted : guesses[0].confidence >= SIGN_CONFIDENCE_THRESHOLD;
-  return { guesses, processingMs: Date.now() - started, accepted };
+  const serverAccepted = typeof body?.accepted === 'boolean' ? body.accepted : all[0].confidence >= (threshold ?? SIGN_CONFIDENCE_THRESHOLD);
+  const processingMs = Date.now() - started;
+  const num = (v: unknown) => (typeof v === 'number' ? v : undefined);
+  // Feeds the admin metrics (latency, inference time, usage, low-confidence flags). Not awaited.
+  // It records the model's own answer, before retired signs are removed below.
+  logRecognition({
+    // The same answer as all[0]: the first prediction the app knows.
+    label: (body.predictions as { label: string }[]).find((p) => aslSign(p.label))!.label,
+    confidence: all[0].confidence,
+    accepted: serverAccepted,
+    serverMs: num(body?.processingMs),
+    landmarkMs: num(body?.landmarkMs),
+    inferenceMs: num(body?.inferenceMs),
+    model: typeof body?.model === 'string' ? body.model : undefined,
+    totalMs: processingMs,
+  });
+
+  // SRS EUC9 rule 2: retired signs stop being recognised. If the best answer is retired, the
+  // signer is asked to sign again, and retired signs are not offered as alternatives either.
+  const retired = await retiredSignIds();
+  const guesses = all.filter((g) => !retired.has(g.sign.id));
+  const accepted = serverAccepted && guesses[0] === all[0];
+  return { guesses, processingMs, accepted };
 }

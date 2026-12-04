@@ -9,7 +9,8 @@ import { useAuth } from '../../context/AuthContext';
 import { useFeedback } from '../../context/FeedbackContext';
 import { apiErrorText, StringKey, useI18n } from '../../i18n';
 import { isUrduText } from '../../utils/format';
-import { api, findDuplicate, GestureType, SAMPLE_MAX_BYTES, SAMPLE_MIME, VocabCategory, VocabEntry, VocabStatus } from '../../services/api';
+import { api, ApiError, findDuplicate, GestureType, SAMPLE_MAX_BYTES, SAMPLE_MIME, VocabCategory, VocabEntry, VocabStatus } from '../../services/api';
+import { keepClip } from '../../services/api/mock/clipStore';
 
 export const CATEGORIES: VocabCategory[] = ['greetings', 'daily', 'medical', 'emergency', 'questions', 'feelings', 'numbers'];
 
@@ -17,6 +18,8 @@ interface PendingClip {
   name: string;
   size: number;
   mimeType: string;
+  /** The picked file, copied into the app's storage when the sign is saved. */
+  uri: string;
 }
 
 interface SignSheetProps {
@@ -81,7 +84,8 @@ export function SignSheet({ visible, entry, all, onClose, onChanged, onOpenExist
   };
 
   const pickClips = async () => {
-    const res = await DocumentPicker.getDocumentAsync({ type: SAMPLE_MIME, multiple: true, copyToCacheDirectory: false });
+    // Copied to the cache first: a file:// address can always be copied on into the app's storage.
+    const res = await DocumentPicker.getDocumentAsync({ type: SAMPLE_MIME, multiple: true, copyToCacheDirectory: true });
     if (res.canceled) return;
     const accepted: PendingClip[] = [];
     let problem: string | undefined;
@@ -89,7 +93,7 @@ export function SignSheet({ visible, entry, all, onClose, onChanged, onOpenExist
       const mime = a.mimeType ?? '';
       if (mime !== SAMPLE_MIME && !a.name.toLowerCase().endsWith('.mp4')) problem = t('error.sample_format');
       else if ((a.size ?? 0) > SAMPLE_MAX_BYTES) problem = t('error.sample_size');
-      else accepted.push({ name: a.name, size: a.size ?? 0, mimeType: mime || SAMPLE_MIME });
+      else accepted.push({ name: a.name, size: a.size ?? 0, mimeType: mime || SAMPLE_MIME, uri: a.uri });
     }
     setClips((c) => [...c, ...accepted]);
     setErrors((e) => ({ ...e, clips: problem }));
@@ -110,17 +114,39 @@ export function SignSheet({ visible, entry, all, onClose, onChanged, onOpenExist
       const input = { nameEn, nameUr, category, gestureType };
       let saved = entry ? await api.vocabulary.update(accessToken, entry.id, input) : await api.vocabulary.create(accessToken, input);
       for (const c of clips) {
+        // The clip itself is kept, not only its name (SRS EUC9 step 3).
+        let fileUri: string;
+        try {
+          fileUri = await keepClip(c.uri, c.name);
+        } catch {
+          throw new ApiError('validation', 'The clip could not be copied.', { field: 'sample', validation: 'sample_copy' });
+        }
         await api.vocabulary.addSample(accessToken, saved.id, {
           fileName: c.name,
           sizeBytes: c.size,
           mimeType: c.mimeType,
           source: 'project',
           consentRecorded: consent,
+          fileUri,
         });
         saved = { ...saved, clipCount: saved.clipCount + 1 };
       }
       onChanged(saved);
       notify({ tone: 'success', message: t(entry ? 'sign.saved' : 'sign.created', { name: saved.nameEn }) });
+      onClose();
+    } catch (e) {
+      setErrors({ submit: apiErrorText(e, t) });
+      setBusy(false);
+    }
+  };
+
+  const queueForTraining = async () => {
+    if (!accessToken || !entry) return;
+    setBusy(true);
+    try {
+      const updated = await api.vocabulary.queueForTraining(accessToken, entry.id);
+      onChanged(updated);
+      notify({ tone: 'success', message: t('sign.queued', { name: updated.nameEn }) });
       onClose();
     } catch (e) {
       setErrors({ submit: apiErrorText(e, t) });
@@ -269,9 +295,11 @@ export function SignSheet({ visible, entry, all, onClose, onChanged, onOpenExist
 
               {entry && !confirmRetire ? (
                 <View style={styles.actions}>
-                  {entry.status === 'active' ? (
-                    <Button title={t('sign.queue')} variant="ghost" onPress={() => changeStatus('training', 'sign.queued')} />
+                  {/* An active sign stays active and recognised while it waits for retraining. */}
+                  {entry.status === 'active' && !entry.retrainQueuedAt ? (
+                    <Button title={t('sign.queue')} variant="ghost" onPress={queueForTraining} />
                   ) : null}
+                  {entry.status === 'active' && entry.retrainQueuedAt ? <Notice message={t('sign.queuedNote')} /> : null}
                   {entry.status === 'retired' ? (
                     <Button title={t('sign.restore')} variant="ghost" onPress={() => changeStatus('active', 'sign.restored')} />
                   ) : (

@@ -1,6 +1,7 @@
 import { HISTORY_PAGE_SIZE, HistoryApi } from '../history';
 import { ApiError, NewSession, SessionDetail, SessionSummary, SignToken, TranslationRecord } from '../types';
-import { delay, newId, readJson, userIdFromToken, writeJson } from './store';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { delay, newId, readJson, userIdFromToken, writeAudit, writeJson } from './store';
 
 const key = (uid: string) => `signsync.mock.sessions.${uid}`;
 
@@ -98,9 +99,55 @@ function buildSeed(): SessionDetail[] {
   });
 }
 
+// A record the screens can show without crashing.
+function isValidSession(s: unknown): s is SessionDetail {
+  const x = s as SessionDetail;
+  return (
+    !!x &&
+    typeof x.id === 'string' &&
+    typeof x.title === 'string' &&
+    typeof x.startedAt === 'string' &&
+    !Number.isNaN(Date.parse(x.startedAt)) &&
+    Array.isArray(x.records) &&
+    x.records.every((r) => !!r && typeof r.outputEn === 'string' && typeof r.outputUr === 'string' && Array.isArray(r.signSequence))
+  );
+}
+
+// SRS EUC8 exception 2: a corrupted record is skipped, not shown, and logged for the administrator.
+// The bad data is copied aside first, so nothing is lost when the list is next saved.
+async function keepAside(uid: string, raw: unknown) {
+  await AsyncStorage.setItem(`${key(uid)}.corrupt.${Date.now()}`, typeof raw === 'string' ? raw : JSON.stringify(raw)).catch(() => undefined);
+}
+
 async function load(uid: string): Promise<SessionDetail[]> {
-  const stored = await readJson<SessionDetail[]>(key(uid));
-  if (stored) return stored;
+  let stored: unknown;
+  try {
+    stored = await readJson<unknown>(key(uid));
+  } catch {
+    // Not even readable as a list: keep the raw text aside and start an empty history.
+    const raw = await AsyncStorage.getItem(key(uid)).catch(() => null);
+    await keepAside(uid, raw);
+    await writeAudit(uid, 'history_corrupt', 'communication_sessions', uid, { skipped: 'all' });
+    await writeJson(key(uid), []);
+    return [];
+  }
+  if (Array.isArray(stored)) {
+    const valid = stored.filter(isValidSession);
+    if (valid.length < stored.length) {
+      // Copied aside and logged once; the list is then saved without them.
+      await keepAside(uid, stored.filter((s) => !isValidSession(s)));
+      await writeAudit(uid, 'history_corrupt', 'communication_sessions', uid, { skipped: stored.length - valid.length });
+      await writeJson(key(uid), valid);
+    }
+    return valid;
+  }
+  if (stored !== null && stored !== undefined) {
+    // Something other than a list: never replace it with demo data.
+    await keepAside(uid, stored);
+    await writeAudit(uid, 'history_corrupt', 'communication_sessions', uid, { skipped: 'all' });
+    await writeJson(key(uid), []);
+    return [];
+  }
   const initial = uid.endsWith('_demo') ? buildSeed() : [];
   await writeJson(key(uid), initial);
   return initial;

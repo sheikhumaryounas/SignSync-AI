@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { palette, spacing, themedStyles, useDirection } from '../../theme';
-import { AppText, Avatar, Button, IconButton, Input, Notice, Screen } from '../../components/ui';
+import { AppText, Avatar, Button, ConfirmDialog, IconButton, Input, Notice, Screen } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
 import { useFeedback } from '../../context/FeedbackContext';
 import { apiErrorText, StringKey, useI18n } from '../../i18n';
@@ -23,14 +23,31 @@ export default function EditProfileScreen({ navigation }: Props) {
   const [email, setEmail] = useState(user?.email ?? '');
   // Photo edits stay local until Save: string = new photo, null = removed.
   const [photo, setPhoto] = useState<string | null>(user?.avatarUrl ?? null);
-  const [errors, setErrors] = useState<{ name?: string; email?: string }>({});
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [errors, setErrors] = useState<{ name?: string; email?: string; currentPassword?: string }>({});
   const [formError, setFormError] = useState<string>();
   const [saving, setSaving] = useState(false);
+  // Back with unsaved edits asks first; the pending leave action waits here.
+  const [leaving, setLeaving] = useState<null | (() => void)>(null);
+  const allowLeave = useRef(false);
+
+  const dirtyNow = !!user && (name.trim() !== user.name || email.trim().toLowerCase() !== user.email || photo !== (user.avatarUrl ?? null));
+  useEffect(
+    () =>
+      navigation.addListener('beforeRemove', (e) => {
+        if (!dirtyNow || allowLeave.current) return;
+        e.preventDefault();
+        setLeaving(() => () => navigation.dispatch(e.data.action));
+      }),
+    [navigation, dirtyNow]
+  );
 
   if (!user) return null;
 
   const photoChanged = photo !== (user.avatarUrl ?? null);
-  const dirty = name.trim() !== user.name || email.trim().toLowerCase() !== user.email || photoChanged;
+  const dirty = dirtyNow;
+  // Changing the sign-in email needs the current password.
+  const emailChanged = email.trim().toLowerCase() !== user.email;
 
   // Opening the photo library needs no permission prompt; the crop keeps it square.
   const pickPhoto = async () => {
@@ -53,20 +70,27 @@ export default function EditProfileScreen({ navigation }: Props) {
     const next = {
       name: nameCode ? t(`error.${nameCode}` as StringKey) : undefined,
       email: emailCode ? t(`error.${emailCode}` as StringKey) : undefined,
+      currentPassword: emailChanged && !currentPassword ? t('error.current_password_required') : undefined,
     };
     setErrors(next);
     setFormError(undefined);
-    if (next.name || next.email) return;
+    if (next.name || next.email || next.currentPassword) return;
 
     setSaving(true);
     try {
-      await updateProfile({ name: name.trim().replace(/\s+/g, ' '), email: email.trim(), avatarUrl: photoChanged ? photo : undefined });
+      await updateProfile({
+        name: name.trim().replace(/\s+/g, ' '),
+        email: email.trim(),
+        avatarUrl: photoChanged ? photo : undefined,
+        currentPassword: emailChanged ? currentPassword : undefined,
+      });
       notify({ tone: 'success', message: t('editProfile.saved') });
+      allowLeave.current = true;
       navigation.goBack();
     } catch (e) {
       setSaving(false);
       const field = e instanceof ApiError ? (e.code === 'email_taken' ? 'email' : e.details?.field) : undefined;
-      if (field === 'name' || field === 'email') setErrors({ [field]: apiErrorText(e, t) });
+      if (field === 'name' || field === 'email' || field === 'currentPassword') setErrors({ [field]: apiErrorText(e, t) });
       else setFormError(apiErrorText(e, t));
     }
   };
@@ -154,7 +178,44 @@ export default function EditProfileScreen({ navigation }: Props) {
         raised
       />
 
+      {emailChanged ? (
+        <Input
+          label={t('editProfile.currentPassword')}
+          icon="lock-closed-outline"
+          password
+          value={currentPassword}
+          onChangeText={(v) => {
+            setCurrentPassword(v);
+            setErrors((e) => ({ ...e, currentPassword: undefined }));
+          }}
+          error={errors.currentPassword}
+          hint={errors.currentPassword ? undefined : t('editProfile.currentPasswordHint')}
+          autoComplete="current-password"
+          textContentType="password"
+          autoCorrect={false}
+          returnKeyType="done"
+          onSubmitEditing={onSave}
+          raised
+        />
+      ) : null}
+
       {formError ? <Notice tone="error" message={formError} /> : null}
+
+      <ConfirmDialog
+        visible={!!leaving}
+        title={t('editProfile.discardTitle')}
+        message={t('editProfile.discardMsg')}
+        confirmLabel={t('editProfile.discard')}
+        destructive
+        cancelLabel={t('editProfile.keepEditing')}
+        onCancel={() => setLeaving(null)}
+        onConfirm={() => {
+          const go = leaving;
+          setLeaving(null);
+          allowLeave.current = true;
+          go?.();
+        }}
+      />
     </Screen>
   );
 }

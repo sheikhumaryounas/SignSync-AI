@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { AccessibilityInfo, Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { palette, spacing, useDirection, themedStyles } from '../../theme';
@@ -20,7 +20,6 @@ import { FeedbackChannel, useFeedback } from '../../context/FeedbackContext';
 import { apiErrorText, StringKey, useI18n } from '../../i18n';
 import { hasFeedbackChannel, PreferenceProfile, PreferenceSettings, sameSettings } from '../../services/api';
 import { OutputLanguage } from '../../types';
-import { SignServerSetting } from '../../components/preview/SignServerSetting';
 import { useThemeMode } from '../../context/ThemeContext';
 
 type ChannelKey = 'visualFeedback' | 'audioFeedback' | 'hapticFeedback';
@@ -52,7 +51,7 @@ export default function PreferencesScreen() {
   // Users open settings as a stacked screen (needs a back button); admins have it as a tab.
   const stacked = navigation.getState()?.type === 'stack';
   const { prefs, profiles, save, createProfile, deleteProfile, applyProfile, reload } = usePreferences();
-  const { notify, preview } = useFeedback();
+  const { notify, preview, haptic } = useFeedback();
   const { isDark, setMode } = useThemeMode();
   const [blocked, setBlocked] = useState(false);
   const [naming, setNaming] = useState(false);
@@ -72,6 +71,9 @@ export default function PreferencesScreen() {
     // EUC3 business rule 1 / TC-ACC-03: the last channel can't be switched off.
     if (!hasFeedbackChannel(next)) {
       setBlocked(true);
+      // A screen-reader user would otherwise hear nothing when the switch refuses.
+      AccessibilityInfo.announceForAccessibility(t('prefs.ruleBlocked'));
+      haptic('warning');
       return;
     }
     setBlocked(false);
@@ -198,7 +200,6 @@ export default function PreferencesScreen() {
         ) : null}
       </View>
 
-      <SignServerSetting />
 
       <ConfirmDialog
         visible={!!toDelete}
