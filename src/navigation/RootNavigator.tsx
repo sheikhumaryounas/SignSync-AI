@@ -16,6 +16,7 @@ import EditProfileScreen from '../screens/user/EditProfileScreen';
 import HelpSupportScreen from '../screens/user/HelpSupportScreen';
 import LegalScreen from '../screens/user/LegalScreen';
 import CompareVersionsScreen from '../screens/admin/CompareVersionsScreen';
+import UpdateResultsScreen from '../screens/admin/UpdateResultsScreen';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
@@ -38,6 +39,7 @@ export default function RootNavigator() {
             <>
               <Stack.Screen name="AdminMain" component={AdminTabs} />
               <Stack.Screen name="CompareVersions" component={CompareVersionsScreen} />
+              <Stack.Screen name="UpdateResults" component={UpdateResultsScreen} />
             </>
           ) : (
             <>

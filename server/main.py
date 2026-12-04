@@ -19,7 +19,7 @@ from fastapi import FastAPI, File, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from recognizer import RecognitionError, SignRecognizer
+from recognizer import MODEL_ID, RecognitionError, SignRecognizer
 
 MAX_UPLOAD_BYTES = 30 * 1024 * 1024
 
@@ -66,7 +66,7 @@ def error(status: int, code: str, message: str) -> JSONResponse:
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "model": "asl20_conformer_face", "language": "ASL", "labels": recognizer.labels}
+    return {"status": "ok", "model": MODEL_ID, "language": "ASL", "labels": recognizer.labels}
 
 
 @app.get("/model")

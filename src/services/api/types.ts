@@ -149,24 +149,71 @@ export interface ModelVersion {
   releasedAt: string;
 }
 
+/** Averages over real recognitions in the chosen period. */
 export interface LatencyBreakdown {
-  edgeMs: number;
+  /** Upload and download: total minus the server's own time. */
   networkMs: number;
+  /** On the server: hand, face and body landmarks (MediaPipe). */
+  landmarkMs: number;
+  /** On the server: the recognition model alone (SRS "inference time"). */
   inferenceMs: number;
-  correctionMs: number;
+  /** From the end of recording to the answer. */
   totalMs: number;
+}
+
+/** One sign's test results. Recall is the same as that sign's accuracy. */
+export interface SignScore {
+  /** Model class name, for example "thankyou". */
+  sign: string;
+  precision: number;
+  recall: number;
+  f1: number;
+  /** Test recordings of this sign. */
+  recordings: number;
+}
+
+/**
+ * Test results of one model version, as an admin enters them from the evaluation report.
+ * Fractions 0–1. Precision, recall and F1 are macro averages over the signs.
+ */
+export interface EvaluationResults {
+  accuracy: number;
+  precision: number;
+  recall: number;
+  f1: number;
+  trainAccuracy?: number;
+  valAccuracy?: number;
+  stressAccuracy?: number;
+  testRecordings: number;
+  testSigners: number;
+  perSign: SignScore[];
+  /** Most common mistakes on the test set: true sign → predicted sign. */
+  mistakes: { actual: string; predicted: string; count: number }[];
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export interface EvaluationInput extends Omit<EvaluationResults, 'updatedAt' | 'updatedBy'> {
+  version: string;
+  releasedAt: string;
 }
 
 export interface MetricsSummary {
   version: ModelVersion;
   days: number;
+  /** The version's test results, from its evaluation report. */
+  results: EvaluationResults;
   accuracy: number;
   precision: number;
   recall: number;
   f1: number;
   perClass: { sign: string; accuracy: number }[];
-  latency: LatencyBreakdown;
+  /** Real recognitions in the chosen period; null when there were none. */
+  latency: LatencyBreakdown | null;
+  /** Signs recognised in the chosen period. */
   sessions: number;
+  /** Models that answered in the chosen period (SRS EUC4 rule 2: metrics tied to a model). */
+  models: string[];
   computedAt: string;
   /** Set when the dashboard shows the last cached result because the service did not answer. */
   stale?: boolean;

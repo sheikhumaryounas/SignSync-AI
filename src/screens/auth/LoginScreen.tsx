@@ -7,17 +7,18 @@ import { AppText, Button, Chip, Input, Notice, Screen } from '../../components/u
 import { LanguageToggle } from '../../components/LanguageToggle';
 import { useAuth } from '../../context/AuthContext';
 import { apiErrorText, StringKey, useI18n } from '../../i18n';
-import { EMAIL_MAX_LENGTH, PASSWORD_MAX_LENGTH, validateEmail } from '../../services/api';
+import { ApiError, EMAIL_MAX_LENGTH, PASSWORD_MAX_LENGTH, validateEmail } from '../../services/api';
 import { DEMO_ACCOUNTS, DEMO_PASSWORD } from '../../services/api/mock/authMock';
 import { AuthHeader } from './AuthHeader';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Login'>;
 
+// Admin is not a demo chip: an admin types their own email and password and uses
+// "Sign in as admin", which only lets an account with the admin role through.
 const demoRoles: { role: UserRole; label: string }[] = [
   { role: 'deaf_mute', label: 'Deaf' },
   { role: 'blind_hearing', label: 'Blind' },
   { role: 'normal', label: 'Hearing' },
-  { role: 'admin', label: 'Admin' },
 ];
 
 export default function LoginScreen({ navigation }: Props) {
@@ -30,28 +31,31 @@ export default function LoginScreen({ navigation }: Props) {
   const [passwordError, setPasswordError] = useState<string>();
   // Wrong credentials, lockout or network problems: not tied to one field.
   const [formError, setFormError] = useState<string>();
-  const [submitting, setSubmitting] = useState(false);
+  // Which button shows the spinner: the normal sign-in or the admin one.
+  const [submitting, setSubmitting] = useState<'user' | 'admin' | false>(false);
   const [showForgot, setShowForgot] = useState(false);
 
-  const signIn = async (signInEmail: string, signInPassword: string) => {
-    setSubmitting(true);
+  const signIn = async (signInEmail: string, signInPassword: string, as: 'user' | 'admin' = 'user') => {
+    setSubmitting(as);
     setFormError(undefined);
     try {
       // On success the root navigator swaps to the signed-in tree; this screen unmounts.
-      await auth.login(signInEmail.trim(), signInPassword);
+      await auth.login(signInEmail.trim(), signInPassword, as === 'admin' ? 'admin' : undefined);
     } catch (e) {
-      setFormError(apiErrorText(e, t));
+      const notAdmin = as === 'admin' && e instanceof ApiError && e.code === 'forbidden';
+      setFormError(notAdmin ? t('error.not_admin') : apiErrorText(e, t));
       setSubmitting(false);
     }
   };
 
-  const onSubmit = () => {
+  // Both buttons use what the person typed; neither fills in credentials.
+  const onSubmit = (as: 'user' | 'admin' = 'user') => {
     const emailCode = validateEmail(email);
     const pwMissing = !password;
     setEmailError(emailCode ? t(`error.${emailCode}` as StringKey) : undefined);
     setPasswordError(pwMissing ? t('error.password_required') : undefined);
     setFormError(undefined);
-    if (!emailCode && !pwMissing) signIn(email, password);
+    if (!emailCode && !pwMissing) signIn(email, password, as);
   };
 
   const demoSignIn = (role: UserRole) => {
@@ -109,7 +113,7 @@ export default function LoginScreen({ navigation }: Props) {
         autoCorrect={false}
         maxLength={PASSWORD_MAX_LENGTH}
         returnKeyType="go"
-        onSubmitEditing={onSubmit}
+        onSubmitEditing={() => onSubmit()}
       />
 
       <Pressable onPress={() => setShowForgot((s) => !s)} hitSlop={12} style={[styles.forgot, { alignSelf: end }]} accessibilityRole="button">
@@ -120,7 +124,14 @@ export default function LoginScreen({ navigation }: Props) {
       {showForgot ? <Notice message={t('login.forgotInfo')} /> : null}
       {formError ? <Notice tone="error" message={formError} /> : null}
 
-      <Button title={t('login.submit')} loading={submitting} onPress={onSubmit} />
+      <Button title={t('login.submit')} loading={submitting === 'user'} disabled={!!submitting} onPress={() => onSubmit()} />
+      <Button
+        title={t('login.asAdmin')}
+        variant="ghost"
+        loading={submitting === 'admin'}
+        disabled={!!submitting}
+        onPress={() => onSubmit('admin')}
+      />
 
       <View style={[styles.footer, row]}>
         <AppText variant="bodySm" color={palette.ink2}>

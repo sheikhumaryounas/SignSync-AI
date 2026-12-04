@@ -1,6 +1,6 @@
 // Mock auth adapter. Mirrors the backend rules (validation, duplicate email, 5 tries per
 // 15 minutes) so screens can be built before Phase D1. Accounts persist in AsyncStorage.
-// Development only: passwords are stored as plain text here, never in the real backend.
+// Passwords are stored only as salted hashes (SRS EUC5 business rule 1), see passwordHash.ts.
 import { User, UserRole } from '../../../types';
 import {
   AuthApi,
@@ -15,10 +15,19 @@ import { ApiError, AuthSession } from '../types';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ACCOUNTS_KEY, readJson, userIdFromToken, writeJson } from './store';
 import { seedPreferences } from './preferencesMock';
+import { hashPassword, newSalt, samePassword } from './passwordHash';
 
 interface MockAccount {
   user: User;
-  password: string;
+  salt: string;
+  passwordHash: string;
+  /** Plain text from before hashing; converted on the next load and then removed. */
+  password?: string;
+}
+
+function withPassword(user: User, password: string): MockAccount {
+  const salt = newSalt();
+  return { user, salt, passwordHash: hashPassword(password, salt) };
 }
 
 export const DEMO_PASSWORD = 'password123';
@@ -46,17 +55,22 @@ function seed(): Record<string, MockAccount> {
   const accounts: Record<string, MockAccount> = {};
   (Object.keys(DEMO_ACCOUNTS) as UserRole[]).forEach((role) => {
     const { email, name } = DEMO_ACCOUNTS[role];
-    accounts[email] = {
-      password: DEMO_PASSWORD,
-      user: { id: `usr_${role}_demo`, name, email, role, createdAt: '2026-10-01' },
-    };
+    accounts[email] = withPassword({ id: `usr_${role}_demo`, name, email, role, createdAt: '2026-10-01' }, DEMO_PASSWORD);
   });
   return accounts;
 }
 
 async function load(): Promise<Record<string, MockAccount>> {
   const stored = await readJson<Record<string, MockAccount>>(ACCOUNTS_KEY);
-  if (stored) return stored;
+  if (stored) {
+    // Accounts saved before hashing still hold the plain password: hash it once and drop it.
+    const plain = Object.keys(stored).filter((k) => typeof stored[k].password === 'string');
+    if (plain.length) {
+      plain.forEach((k) => (stored[k] = withPassword(stored[k].user, stored[k].password!)));
+      await writeJson(ACCOUNTS_KEY, stored);
+    }
+    return stored;
+  }
   const seeded = seed();
   await writeJson(ACCOUNTS_KEY, seeded);
   return seeded;
@@ -90,6 +104,12 @@ export const mockAuth: AuthApi = {
     for (const [field, code] of checks) {
       if (code) throw new ApiError('validation', validationMessages[code], { field, validation: code });
     }
+    // Sign-up never creates an admin, whatever role the request carries. The type already
+    // excludes it, but types are gone at runtime, so the check stays. Admin accounts are
+    // made by the system, not by the person signing up.
+    if ((input.role as UserRole) === 'admin') {
+      throw new ApiError('validation', 'Choose how you will use SignSync.', { field: 'role' });
+    }
 
     const accounts = await load();
     if (accounts[email]) {
@@ -102,7 +122,7 @@ export const mockAuth: AuthApi = {
       role: input.role,
       createdAt: new Date().toISOString().slice(0, 10),
     };
-    accounts[email] = { user, password: input.password };
+    accounts[email] = withPassword(user, input.password);
     await save(accounts);
     await seedPreferences(user.id, input.role, input.outputLanguage);
     return issue(user);
@@ -121,7 +141,7 @@ export const mockAuth: AuthApi = {
     }
 
     const account = (await load())[email];
-    if (!account || account.password !== password) {
+    if (!account || !samePassword(password, account.salt, account.passwordHash)) {
       failures.push(Date.now());
       const attemptsLeft = LOGIN_MAX_ATTEMPTS - failures.length;
       throw new ApiError(

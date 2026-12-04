@@ -5,6 +5,21 @@ import { UserRole } from '../../../types';
 import { ApiError } from '../types';
 
 export const ACCOUNTS_KEY = 'signsync.mock.accounts.v1';
+// v2: v1 held made-up example signs and is no longer read.
+export const VOCAB_KEY = 'signsync.mock.vocabulary.v2';
+
+/**
+ * Ids of signs an admin retired. SRS EUC9 rule 2: retired signs stop being recognised straight
+ * away, so recognition drops them. Mock: read from this device; the backend will do it server-side.
+ */
+export async function retiredSignIds(): Promise<Set<string>> {
+  try {
+    const list = (await readJson<{ id: string; status: string }[]>(VOCAB_KEY)) ?? [];
+    return new Set(list.filter((v) => v.status === 'retired').map((v) => v.id));
+  } catch {
+    return new Set();
+  }
+}
 
 export const delay = (ms = 350) => new Promise((r) => setTimeout(r, ms));
 

@@ -64,6 +64,8 @@ export default function VocabularyScreen() {
           </View>
           {list ? <Chip label={t('vocab.count', { n: list.length })} tone="teal" /> : null}
         </View>
+        {/* What each status means for recognition, so the list is not read as more than it is. */}
+        <AppText variant="caption">{t('vocab.note')}</AppText>
         <SegmentedControl<VocabStatus>
           accessibilityLabel={t('vocab.title')}
           value={status}

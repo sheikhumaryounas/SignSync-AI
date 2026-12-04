@@ -5,6 +5,8 @@ import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SignVocabularyItem } from '../../types';
 import { aslSign } from './aslSigns';
+import { logRecognition } from './recognitionLog';
+import { retiredSignIds } from '../api/mock/store';
 
 const PORT = 8000;
 
@@ -238,14 +240,35 @@ export async function recognizeSignVideo(uri: string): Promise<SignResult> {
     throw new SignApiError(code && known.includes(code) ? code : 'unknown', body?.error?.message ?? `HTTP ${status}`);
   }
 
-  const guesses: SignGuess[] = (body?.predictions ?? [])
+  const all: SignGuess[] = (body?.predictions ?? [])
     .map((p: { label: string; confidence: number }) => {
       const sign = aslSign(p.label);
       return sign ? { sign, confidence: p.confidence } : null;
     })
     .filter(Boolean);
-  if (guesses.length === 0) throw new SignApiError('unknown', 'The server returned no answer.');
+  if (all.length === 0) throw new SignApiError('unknown', 'The server returned no answer.');
   // Older servers send no verdict: fall back to the model's own 50% cut-off.
-  const accepted = typeof body?.accepted === 'boolean' ? body.accepted : guesses[0].confidence >= SIGN_CONFIDENCE_THRESHOLD;
-  return { guesses, processingMs: Date.now() - started, accepted };
+  const serverAccepted = typeof body?.accepted === 'boolean' ? body.accepted : all[0].confidence >= SIGN_CONFIDENCE_THRESHOLD;
+  const processingMs = Date.now() - started;
+  const num = (v: unknown) => (typeof v === 'number' ? v : undefined);
+  // Feeds the admin metrics (latency, inference time, usage, low-confidence flags). Not awaited.
+  // It records the model's own answer, before retired signs are removed below.
+  logRecognition({
+    // The same answer as all[0]: the first prediction the app knows.
+    label: (body.predictions as { label: string }[]).find((p) => aslSign(p.label))!.label,
+    confidence: all[0].confidence,
+    accepted: serverAccepted,
+    serverMs: num(body?.processingMs),
+    landmarkMs: num(body?.landmarkMs),
+    inferenceMs: num(body?.inferenceMs),
+    model: typeof body?.model === 'string' ? body.model : undefined,
+    totalMs: processingMs,
+  });
+
+  // SRS EUC9 rule 2: retired signs stop being recognised. If the best answer is retired, the
+  // signer is asked to sign again, and retired signs are not offered as alternatives either.
+  const retired = await retiredSignIds();
+  const guesses = all.filter((g) => !retired.has(g.sign.id));
+  const accepted = serverAccepted && guesses[0] === all[0];
+  return { guesses, processingMs, accepted };
 }

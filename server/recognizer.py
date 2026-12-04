@@ -15,7 +15,8 @@ import onnxruntime as ort
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PIPELINE_DIR = os.path.join(HERE, "pipeline")
-MODEL_DIR = os.path.join(PIPELINE_DIR, "asl20_conformer_face")
+MODEL_ID = "asl20_conformer_face"
+MODEL_DIR = os.path.join(PIPELINE_DIR, MODEL_ID)
 sys.path.insert(0, PIPELINE_DIR)
 
 from body import FEAT_DIM, NOSE, N_BODY, frame_to_body_vector, normalize_body, trim_body  # noqa: E402
@@ -136,6 +137,7 @@ class SignRecognizer:
     def recognize(self, path: str, top: int = 3, debug: dict | None = None) -> dict:
         started = time.perf_counter()
         seq = self._landmarks(path, debug)
+        landmarks_done = time.perf_counter()
 
         hand_frames = int((np.abs(seq[:, :126]).sum(axis=1) > 0).sum())
         if hand_frames < MIN_HAND_FRAMES:
@@ -145,7 +147,9 @@ class SignRecognizer:
             raise RecognitionError("no_body", "Head and shoulders were not found in the video.")
 
         x = normalize_body(trim_body(seq))[None].astype(np.float32)
+        inference_started = time.perf_counter()
         logits = self.session.run(None, {"landmarks": x})[0][0]
+        inference_ms = (time.perf_counter() - inference_started) * 1000
         p = np.exp(logits - logits.max())
         p /= p.sum()
         order = np.argsort(p)[::-1][:top]
@@ -166,4 +170,9 @@ class SignRecognizer:
             "frames": int(len(seq)),
             "handFrames": hand_frames,
             "processingMs": round((time.perf_counter() - started) * 1000),
+            # Split for the admin dashboard (SRS EUC4: latency and inference time are separate metrics).
+            "landmarkMs": round((landmarks_done - started) * 1000),
+            "inferenceMs": round(inference_ms, 1),
+            # Which model answered, so every logged result is tied to a model version (SRS EUC4 rule 2).
+            "model": MODEL_ID,
         }
