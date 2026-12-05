@@ -8,7 +8,8 @@ import { AppText, Avatar, Button, ConfirmDialog, IconButton, Input, Notice, Scre
 import { useAuth } from '../../context/AuthContext';
 import { useFeedback } from '../../context/FeedbackContext';
 import { apiErrorText, StringKey, useI18n } from '../../i18n';
-import { ApiError, EMAIL_MAX_LENGTH, NAME_MAX_LENGTH, validateEmail, validateName } from '../../services/api';
+import { ApiError, EMAIL_MAX_LENGTH, NAME_MAX_LENGTH, suggestEmail, validateEmail, validateName } from '../../services/api';
+import { EmailSuggestion } from '../../components/EmailSuggestion';
 import { RootStackParamList } from '../../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'EditProfile'>;
@@ -26,6 +27,9 @@ export default function EditProfileScreen({ navigation }: Props) {
   const [currentPassword, setCurrentPassword] = useState('');
   const [errors, setErrors] = useState<{ name?: string; email?: string; currentPassword?: string }>({});
   const [formError, setFormError] = useState<string>();
+  // A likely typo in a new email's domain, and the email the person was already warned about.
+  const [emailSuggestion, setEmailSuggestion] = useState<string | null>(null);
+  const [warnedEmail, setWarnedEmail] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   // Back with unsaved edits asks first; the pending leave action waits here.
   const [leaving, setLeaving] = useState<null | (() => void)>(null);
@@ -75,6 +79,13 @@ export default function EditProfileScreen({ navigation }: Props) {
     setErrors(next);
     setFormError(undefined);
     if (next.name || next.email || next.currentPassword) return;
+    // A likely typo in a changed email stops Save once; pressing again keeps it as typed.
+    const suggestion = emailChanged ? suggestEmail(email) : null;
+    if (suggestion && warnedEmail !== email) {
+      setEmailSuggestion(suggestion);
+      setWarnedEmail(email);
+      return;
+    }
 
     setSaving(true);
     try {
@@ -160,11 +171,13 @@ export default function EditProfileScreen({ navigation }: Props) {
         value={email}
         onChangeText={(v) => {
           setEmail(v);
+          setEmailSuggestion(null);
           setErrors((e) => ({ ...e, email: undefined }));
         }}
         onBlur={() => {
           const code = validateEmail(email);
           setErrors((e) => ({ ...e, email: code ? t(`error.${code}` as StringKey) : undefined }));
+          if (!code && emailChanged) setEmailSuggestion(suggestEmail(email));
         }}
         error={errors.email}
         keyboardType="email-address"
@@ -177,6 +190,16 @@ export default function EditProfileScreen({ navigation }: Props) {
         hint={t('editProfile.emailHint')}
         raised
       />
+      {!errors.email ? (
+        <EmailSuggestion
+          suggestion={emailSuggestion}
+          insist={warnedEmail === email}
+          onAccept={(fixed) => {
+            setEmail(fixed);
+            setEmailSuggestion(null);
+          }}
+        />
+      ) : null}
 
       {emailChanged ? (
         <Input

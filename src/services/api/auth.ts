@@ -101,6 +101,78 @@ export function validateEmail(email: string): ValidationCode | null {
   return null;
 }
 
+// ---------- Email typo suggestions ----------
+
+// Real domains people often mistype. Known ones are never "corrected", so mail.com stays mail.com.
+const COMMON_EMAIL_DOMAINS = [
+  'gmail.com', 'googlemail.com', 'yahoo.com', 'ymail.com', 'rocketmail.com', 'hotmail.com', 'outlook.com',
+  'live.com', 'msn.com', 'icloud.com', 'me.com', 'mac.com', 'aol.com', 'proton.me', 'protonmail.com',
+  'gmx.com', 'mail.com', 'email.com', 'zoho.com', 'yandex.com', 'yahoo.co.uk', 'hotmail.co.uk',
+];
+
+// Endings that are almost always a slip of the finger, and what was meant.
+const TLD_TYPOS: Record<string, string> = {
+  con: 'com', cmo: 'com', ocm: 'com', comm: 'com', coom: 'com', cpm: 'com', vom: 'com', xom: 'com', 'com.com': 'com',
+  nte: 'net', ner: 'net', nett: 'net', ogr: 'org', orgg: 'org', pkk: 'pk',
+};
+
+// Edits needed to turn a into b, counting a swap of two neighbouring letters as one.
+function editDistance(a: string, b: string): number {
+  const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  }
+  return d[a.length][b.length];
+}
+
+/**
+ * A likely correction for a mistyped email domain ("ali@gmial.con" → "ali@gmail.com"), or null when
+ * the address looks right. Only a suggestion: the person decides, since unusual domains are real too.
+ */
+export function suggestEmail(raw: string): string | null {
+  const email = raw.trim().toLowerCase();
+  const at = email.lastIndexOf('@');
+  if (at < 1) return null;
+  const local = email.slice(0, at);
+  let domain = email.slice(at + 1).replace(/\.+$/, '');
+  if (!domain || COMMON_EMAIL_DOMAINS.includes(domain)) return null;
+
+  // A common provider with a letter or two wrong: gmial.com, gamil.con, hotmial.com, outlok.com.
+  let best: string | null = null;
+  let bestDistance = Infinity;
+  for (const known of COMMON_EMAIL_DOMAINS) {
+    const distance = editDistance(domain, known);
+    if (distance < bestDistance) {
+      best = known;
+      bestDistance = distance;
+    }
+  }
+  const allowed = domain.length >= 8 ? 2 : 1;
+  if (best && bestDistance <= allowed) {
+    // The same provider under a country ending is real (hotmail.fr, yahoo.co.in), unless the
+    // ending is the start of the right one cut short (gmail.co → gmail.com).
+    const cut = (d: string) => [d.slice(0, d.lastIndexOf('.')), d.slice(d.lastIndexOf('.') + 1)];
+    const [name, tld] = cut(domain);
+    const [bestName, bestTld] = cut(best);
+    const countryVersion = name === bestName && tld.length === 2 && !bestTld.startsWith(tld);
+    if (!countryVersion) return `${local}@${best}`;
+  }
+
+  // Any other domain with a mistyped ending: company.con → company.com.
+  for (const [typo, fixed] of Object.entries(TLD_TYPOS)) {
+    if (domain.endsWith(`.${typo}`)) {
+      domain = `${domain.slice(0, -typo.length)}${fixed}`;
+      return `${local}@${domain}`;
+    }
+  }
+  return null;
+}
+
 // Full rules, used when an account sets a new password.
 export function validatePassword(password: string): ValidationCode | null {
   if (!password) return 'password_required';

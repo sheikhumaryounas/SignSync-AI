@@ -13,12 +13,14 @@ import {
   PASSWORD_MAX_LENGTH,
   passwordStrength,
   SelfRegisterRole,
+  suggestEmail,
   validateEmail,
   validateName,
   validatePassword,
   validatePhone,
 } from '../../services/api';
 import { AuthHeader } from './AuthHeader';
+import { EmailSuggestion } from '../../components/EmailSuggestion';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Register'>;
 
@@ -42,6 +44,9 @@ export default function RegisterScreen({ navigation }: Props) {
   const [outputLanguage, setOutputLanguage] = useState<OutputLanguage>('bilingual');
   const [errors, setErrors] = useState<{ name?: string; email?: string; phone?: string; password?: string; submit?: string }>({});
   const [emailTaken, setEmailTaken] = useState(false);
+  // A likely typo in the email domain, and the email the person was already warned about.
+  const [emailSuggestion, setEmailSuggestion] = useState<string | null>(null);
+  const [warnedEmail, setWarnedEmail] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   // Hardware back on step 2 returns to step 1 instead of leaving the screen.
@@ -65,7 +70,15 @@ export default function RegisterScreen({ navigation }: Props) {
     };
     setErrors(next);
     setEmailTaken(false);
-    if (!next.name && !next.email && !next.phone && !next.password) setStep(2);
+    if (next.name || next.email || next.phone || next.password) return;
+    // A likely typo stops Continue once; pressing again keeps the email as typed.
+    const suggestion = suggestEmail(email);
+    if (suggestion && warnedEmail !== email) {
+      setEmailSuggestion(suggestion);
+      setWarnedEmail(email);
+      return;
+    }
+    setStep(2);
   };
 
   const onCreate = async () => {
@@ -153,9 +166,13 @@ export default function RegisterScreen({ navigation }: Props) {
             onChangeText={(v) => {
               setEmail(v);
               setEmailTaken(false);
+              setEmailSuggestion(null);
               setErrors((e) => ({ ...e, email: undefined }));
             }}
-            onBlur={() => checkOnBlur('email', validateEmail(email), email)}
+            onBlur={() => {
+              checkOnBlur('email', validateEmail(email), email);
+              if (!validateEmail(email)) setEmailSuggestion(suggestEmail(email));
+            }}
             error={errors.email}
             keyboardType="email-address"
             autoCapitalize="none"
@@ -165,6 +182,16 @@ export default function RegisterScreen({ navigation }: Props) {
             maxLength={EMAIL_MAX_LENGTH}
             returnKeyType="next"
           />
+          {!errors.email ? (
+            <EmailSuggestion
+              suggestion={emailSuggestion}
+              insist={warnedEmail === email}
+              onAccept={(fixed) => {
+                setEmail(fixed);
+                setEmailSuggestion(null);
+              }}
+            />
+          ) : null}
           {emailTaken ? (
             <Pressable onPress={() => navigation.navigate('Login')} hitSlop={8} style={{ alignSelf: start }} accessibilityRole="link">
               <AppText variant="caption" color={palette.tealInk} style={styles.link}>
