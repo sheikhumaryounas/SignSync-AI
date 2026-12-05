@@ -261,23 +261,64 @@ export async function recognizeSignVideo(uri: string): Promise<SignResult> {
     const known: SignErrorCode[] = ['no_hands', 'no_body', 'bad_video', 'too_large', 'server_down', 'server_starting'];
     throw new SignApiError(code && known.includes(code) ? code : 'unknown', body?.error?.message ?? `HTTP ${status}`);
   }
+  const predictions: unknown[] = Array.isArray(body?.predictions) ? body.predictions : [];
 
-  const all: SignGuess[] = (body?.predictions ?? [])
-    .map((p: { label: string; confidence: number }) => {
-      const sign = aslSign(p.label);
-      return sign ? { sign, confidence: p.confidence } : null;
-    })
-    .filter(Boolean);
-  if (all.length === 0) throw new SignApiError('unknown', 'The server returned no answer.');
+  const recognized: {
+    prediction: { label: string; confidence: number };
+    guess: SignGuess;
+  }[] = [];
+
+  for (const value of predictions) {
+    if (typeof value !== 'object' || value === null) continue;
+
+    const prediction = value as { label?: unknown; confidence?: unknown };
+
+    if (
+      typeof prediction.label !== 'string' ||
+      prediction.label.trim().length === 0 ||
+      typeof prediction.confidence !== 'number' ||
+      !Number.isFinite(prediction.confidence) ||
+      prediction.confidence < 0 ||
+      prediction.confidence > 1
+    ) {
+      continue;
+    }
+
+    const sign = aslSign(prediction.label);
+
+    if (!sign) continue;
+
+    recognized.push({
+      prediction: {
+        label: prediction.label,
+        confidence: prediction.confidence,
+      },
+      guess: {
+        sign,
+        confidence: prediction.confidence,
+      },
+    });
+  }
+
+  const all: SignGuess[] = recognized.map((item) => item.guess);
+
+  if (all.length === 0) {
+    throw new SignApiError('unknown', 'The server returned no valid predictions.');
+  }
+
   // Older servers send no verdict: fall back to the model's own 50% cut-off.
-  const serverAccepted = typeof body?.accepted === 'boolean' ? body.accepted : all[0].confidence >= (threshold ?? SIGN_CONFIDENCE_THRESHOLD);
+  const serverAccepted =
+    typeof body?.accepted === 'boolean'
+      ? body.accepted
+      : all[0].confidence >= (threshold ?? SIGN_CONFIDENCE_THRESHOLD);
+
   const processingMs = Date.now() - started;
   const num = (v: unknown) => (typeof v === 'number' ? v : undefined);
+
   // Feeds the admin metrics (latency, inference time, usage, low-confidence flags). Not awaited.
   // It records the model's own answer, before retired signs are removed below.
   logRecognition({
-    // The same answer as all[0]: the first prediction the app knows.
-    label: (body.predictions as { label: string }[]).find((p) => aslSign(p.label))!.label,
+    label: recognized[0].prediction.label,
     confidence: all[0].confidence,
     accepted: serverAccepted,
     serverMs: num(body?.processingMs),
@@ -286,7 +327,6 @@ export async function recognizeSignVideo(uri: string): Promise<SignResult> {
     model: typeof body?.model === 'string' ? body.model : undefined,
     totalMs: processingMs,
   });
-
   // SRS EUC9 rule 2: retired signs stop being recognised. If the best answer is retired, the
   // signer is asked to sign again, and retired signs are not offered as alternatives either.
   const retired = await retiredSignIds();
