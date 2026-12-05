@@ -472,6 +472,7 @@ export const en = {
   'error.results_invalid': 'Some results are not valid. Check the version name, the date (YYYY-MM-DD) and that every percentage is between 0 and 100.',
   'error.forbidden': 'You do not have permission to access this.',
   'error.use_admin_signin': 'This is an administrator account. Use Sign in as admin below.',
+  'error.email_not_confirmed': 'Confirm your email first: open the link we sent to your inbox, then sign in.',
   'error.not_admin': 'This account is not an admin account. Use Sign in instead, or enter admin details.',
   'preview.badge': 'Simulated preview',
   'preview.save': 'Save',

@@ -23,10 +23,33 @@ export async function retiredSignIds(): Promise<Set<string>> {
 
 export const delay = (ms = 350) => new Promise((r) => setTimeout(r, ms));
 
+// Roles of accounts that live in Supabase, not in the mock accounts. The Supabase auth adapter
+// records them at sign-in so the adapters still on mock data (preferences, admin) can look them up.
+const externalRoles = new Map<string, UserRole>();
+export function rememberRole(userId: string, role: UserRole) {
+  externalRoles.set(userId, role);
+}
+
+// Reads the user id ("sub") from a Supabase JWT. Only used to key on-device data, never to trust
+// a role: the signature is checked by Supabase, not here.
+function subFromJwt(token: string): string | null {
+  const part = token.split('.')[1];
+  if (!part) return null;
+  try {
+    const b64 = part.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(part.length / 4) * 4, '=');
+    const sub = JSON.parse(atob(b64)).sub;
+    return typeof sub === 'string' && sub ? sub : null;
+  } catch {
+    return null;
+  }
+}
+
 export function userIdFromToken(accessToken: string): string {
   const [kind, userId] = accessToken.split('.');
-  if (kind !== 'mock' || !userId) throw new ApiError('unauthorized', 'Your session has ended. Sign in again.');
-  return userId;
+  if (kind === 'mock' && userId) return userId;
+  const sub = subFromJwt(accessToken);
+  if (sub) return sub;
+  throw new ApiError('unauthorized', 'Your session has ended. Sign in again.');
 }
 
 export async function readJson<T>(key: string): Promise<T | null> {
@@ -41,6 +64,7 @@ export async function writeJson(key: string, value: unknown): Promise<void> {
 export async function roleOfUser(userId: string): Promise<UserRole> {
   const accounts = (await readJson<Record<string, { user: { id: string; role: UserRole } }>>(ACCOUNTS_KEY)) ?? {};
   const found = Object.values(accounts).find((a) => a.user.id === userId);
+  if (!found && externalRoles.has(userId)) return externalRoles.get(userId)!;
   if (!found) throw new ApiError('unauthorized', 'Your session has ended. Sign in again.');
   return found.user.role;
 }

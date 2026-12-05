@@ -6,6 +6,9 @@ import { mockAuth } from './mock/authMock';
 import { mockHistory } from './mock/historyMock';
 import { mockPreferences } from './mock/preferencesMock';
 import { mockAudit, mockMetrics, mockSettings, mockVocabulary } from './mock/adminMock';
+import { supabaseAuth } from './supabase/authSupabase';
+import { supabaseHistory } from './supabase/historySupabase';
+import { isSupabaseConfigured } from '../supabase/client';
 import { ApiError } from './types';
 
 /**
@@ -43,6 +46,9 @@ function guarded<T extends object>(adapter: T): T {
 
 // Single entry point for data. Screens call `api.*` and never know which adapter is behind it.
 // Phase D swaps each module from its mock adapter to the HTTP adapter one at a time.
+// Accounts and history use Supabase when .env holds its URL and key; the rest is still mock.
+export const usingSupabase = isSupabaseConfigured;
+
 export const api: {
   auth: AuthApi;
   preferences: PreferencesApi;
@@ -52,9 +58,9 @@ export const api: {
   audit: AuditApi;
   settings: SettingsApi;
 } = {
-  auth: guarded(mockAuth),
+  auth: guarded(usingSupabase ? supabaseAuth : mockAuth),
   preferences: guarded(mockPreferences),
-  history: guarded(mockHistory),
+  history: guarded(usingSupabase ? supabaseHistory : mockHistory),
   vocabulary: guarded(mockVocabulary),
   metrics: guarded(mockMetrics),
   audit: guarded(mockAudit),
