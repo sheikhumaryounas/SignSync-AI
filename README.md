@@ -28,7 +28,7 @@ Some things are still placeholders:
 
 ## Running it
 
-You need Node.js (20 or newer), Python 3.10–3.12 (mediapipe 0.10.14 doesn't support newer versions)
+You need Node.js (20 or newer), Python 3.10–3.12 (mediapipe 0.10.18 doesn't support newer versions)
 and the Expo Go app on your phone. Recording needs a real phone; it doesn't work in the browser.
 
 Install the app:

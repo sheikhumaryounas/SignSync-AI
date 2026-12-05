@@ -13,7 +13,7 @@ please, sad, see, sick, sleep, thankyou, time, wait, water, where, yes. Accuracy
 
 ## First-time setup (Windows)
 
-Needs Python 3.10, 3.11 or 3.12, because `mediapipe==0.10.14` has no build for newer versions.
+Needs Python 3.10, 3.11 or 3.12, because `mediapipe==0.10.18` has no build for newer versions.
 
 ```powershell
 cd server

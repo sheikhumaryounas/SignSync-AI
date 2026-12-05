@@ -1,5 +1,5 @@
-# Python 3.10 - 3.12. mediapipe 0.10.14 is the last version with the "solutions" API the pipeline uses.
-mediapipe==0.10.14
+# Python 3.10 - 3.12. mediapipe 0.10.18 still has the legacy "solutions" API the recognizer uses.
+mediapipe==0.10.18
 numpy<2
 opencv-contrib-python<4.12
 onnxruntime
