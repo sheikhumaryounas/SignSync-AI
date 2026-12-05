@@ -18,9 +18,11 @@ yes) and gets 85.3% right on signers it never saw during training.
 
 Some things are still placeholders:
 
-- Accounts, history, settings sync and the admin screens use a mock backend that keeps everything on
-  the phone. The screens call the same API the real backend will have (`src/services/api`), so
-  switching over shouldn't need screen changes.
+- Accounts and conversation history can be stored in Supabase (see
+  [Accounts and history](#accounts-and-history-supabase)). Without Supabase keys they use a mock
+  backend that keeps everything on the phone.
+- Settings and the admin screens still use the mock backend. The screens call the same API the real
+  backend will have (`src/services/api`), so switching over shouldn't need screen changes.
 - Speech → Sign doesn't do speech recognition yet. It fills in sample phrases.
 - Text → Sign only knows the signs in our vocabulary.
 
@@ -59,15 +61,88 @@ if it crashes, and forwards the phone's requests to it, so you don't need IP add
 rules. Loading the model takes 10–15 seconds after Expo starts. If the server won't come up, check
 `.expo/sign-server.log`.
 
-To log in quickly, use the demo buttons on the login screen (Deaf, Blind, Hearing, Admin). The
-password is `password123`.
+Without Supabase (no `.env`), you can log in quickly with the demo buttons on the login screen
+(Deaf, Blind, Hearing, Admin). The password is `password123`. These demo accounts exist only in the
+mock backend, not in Supabase.
+
+## Accounts and history (Supabase)
+
+Accounts, sign-in history and conversation history are stored in [Supabase](https://supabase.com)
+when the app finds its keys in a `.env` file. Without that file the app runs as before on the
+on-device mock, so you can skip this section if you only work on recognition or the UI.
+
+### Joining the team's Supabase project
+
+Ask whoever owns the team's Supabase project for its **Project URL** and **anon (publishable) key**.
+Get them in a private message, never through GitHub. Then, in the project folder:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Open `.env` and paste the two values:
+
+```
+EXPO_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+EXPO_PUBLIC_SUPABASE_ANON_KEY=your-anon-or-publishable-key
+```
+
+Restart Expo with a cleared cache, otherwise it keeps the old values:
+
+```bash
+npx expo start -c
+```
+
+Then create your own account in the app with **Create account**.
+
+`.env` is in `.gitignore`. Never commit it, and never put the `service_role` / secret key in it: that
+key bypasses every access rule in the database.
+
+### Setting up a new Supabase project
+
+Only one person does this, once per project. Everyone else follows the section above.
+
+1. Create a project at [supabase.com](https://supabase.com/dashboard).
+2. In **SQL Editor**, open a new query, paste all of [supabase/schema.sql](supabase/schema.sql) and
+   click **Run**. It creates the tables, the access rules and the sign-up trigger. It is safe to run
+   again after the file changes.
+3. In **Authentication → Sign In / Providers → Email**, turn **Confirm email** off while testing.
+   With it on, new accounts can't sign in until they open the link in the confirmation email. Turn
+   it back on before a real release.
+4. Copy the **Project URL** and the **anon / publishable key** from **Project Settings → API** and
+   share them with the team privately.
+
+The tables are `profiles`, `account_events` (sign-up, sign-in and profile changes),
+`communication_sessions` and `translation_records`. Row level security lets each user read and change
+only their own rows.
+
+To make an admin account, create a normal account in the app, then run this in the SQL Editor:
+
+```sql
+update profiles set role = 'admin' where email = 'their-email@example.com';
+```
+
+Nobody can make themselves admin from the app.
+
+### Common problems
+
+- **"Something went wrong" right after Create account**, or **"An account with this phone number
+  already exists"** for a new number: the account was probably created in Supabase but the app
+  couldn't read it. Make sure the whole `schema.sql` was run, including the `grant` lines at the
+  end. Then sign in with that email instead of registering again, or delete the user under
+  **Authentication → Users** and register again.
+- **"Confirm your email first"**: **Confirm email** is still on (step 3 above).
+- **The app still uses the demo accounts**: `.env` is missing, is not in the project root next to
+  `package.json`, or Expo wasn't restarted with `-c`.
 
 ## Code layout
 
 - `src/screens` holds the screens: `auth`, `user` (home, history, settings, profile), `preview` (Sign →
   Text, Text → Sign, Speech → Sign, Conversation) and `admin`.
 - `src/components/ui` is our shared UI kit.
-- `src/services/api` is the data layer with its mock adapters.
+- `src/services/api` is the data layer: mock adapters in `mock/`, Supabase adapters in `supabase/`.
+- `src/services/supabase/client.ts` creates the Supabase client from `.env`.
+- `supabase/schema.sql` is the database schema to run in the Supabase SQL Editor.
 - `src/services/recognition` talks to the recognition server.
 - `src/i18n` has the English and Urdu strings.
 - `server/` is the FastAPI server (`main.py`, `recognizer.py`).
