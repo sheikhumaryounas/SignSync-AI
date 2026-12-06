@@ -63,33 +63,6 @@ export const correctSignSequence = (signTokens: string[]): { urdu: string; engli
 export type OutputItem = { kind: 'sign'; guess: { sign: SignVocabularyItem; confidence: number } } | { kind: 'text'; text: string };
 
 /**
- * The sentence for a mix of signs and typed text, in order. Each run of signs goes through the
- * sentence engine; typed text is kept exactly as written, in both lines.
- */
-export const buildOutput = (items: OutputItem[]): { english: string; urdu: string } => {
-  const en: string[] = [];
-  const ur: string[] = [];
-  let run: string[] = [];
-  const flush = () => {
-    if (!run.length) return;
-    const s = correctSignSequence(run);
-    en.push(s.english);
-    ur.push(s.urdu);
-    run = [];
-  };
-  for (const item of items) {
-    if (item.kind === 'sign') run.push(signNameEn(item.guess.sign));
-    else {
-      flush();
-      en.push(item.text);
-      ur.push(item.text);
-    }
-  }
-  flush();
-  return { english: en.join(' '), urdu: ur.join(' ') };
-};
-
-/**
  * Only the signs that were made, by name, in order: "Hello", or "Thank you, Water". No sentence is
  * built around them and no full stop is added. Typed text is kept exactly as written, in both lines.
  */
