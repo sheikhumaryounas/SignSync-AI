@@ -19,8 +19,8 @@ export default function ProfileScreen() {
   const since = new Date(user.createdAt).toLocaleDateString(lang === 'ur' ? 'ur-PK' : 'en-PK', { month: 'long', year: 'numeric' });
 
   type Row = { icon: IconName; label: StringKey; onPress: () => void };
+  // Edit profile is reached from the name card above, so it has no row of its own here.
   const rows: Row[] = [
-    { icon: 'person-outline', label: 'editProfile.title', onPress: () => navigation.navigate('EditProfile') },
     { icon: 'settings-outline', label: 'profile.preferences', onPress: () => navigation.navigate('Preferences') },
     { icon: 'help-circle-outline', label: 'profile.help', onPress: () => navigation.navigate('HelpSupport') },
   ];
