@@ -1,7 +1,9 @@
 import { AuthApi } from './auth';
 import { HistoryApi } from './history';
 import { PreferencesApi } from './preferences';
-import { AuditApi, MetricsApi, SettingsApi, VocabularyApi } from './admin';
+import { AuditApi, MetricsApi, SettingsApi, UserActivityApi, VocabularyApi } from './admin';
+import { mockActivity } from './mock/activityMock';
+import { supabaseActivity } from './supabase/activitySupabase';
 import { mockAuth } from './mock/authMock';
 import { mockHistory } from './mock/historyMock';
 import { mockPreferences } from './mock/preferencesMock';
@@ -57,6 +59,7 @@ export const api: {
   metrics: MetricsApi;
   audit: AuditApi;
   settings: SettingsApi;
+  userActivity: UserActivityApi;
 } = {
   auth: guarded(usingSupabase ? supabaseAuth : mockAuth),
   preferences: guarded(mockPreferences),
@@ -65,6 +68,7 @@ export const api: {
   metrics: guarded(mockMetrics),
   audit: guarded(mockAudit),
   settings: guarded(mockSettings),
+  userActivity: guarded(usingSupabase ? supabaseActivity : mockActivity),
 };
 
 export * from './types';

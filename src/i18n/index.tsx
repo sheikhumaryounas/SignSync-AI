@@ -73,7 +73,7 @@ export function apiErrorText(e: unknown, t: I18nValue['t']): string {
     case 'email_taken':
       return t('error.email_taken');
     case 'forbidden':
-      return t('error.forbidden');
+      return e.details?.validation === 'db_setup_missing' ? t('error.db_setup_missing') : t('error.forbidden');
     case 'unauthorized':
       return t('error.unauthorized');
     case 'not_found':

@@ -289,6 +289,32 @@ export interface AuditEntry {
   confidence?: number;
 }
 
+// ---------- User activity (admin only) ----------
+
+/** One account as the admin Users screen shows it. Signs are counted, never named. */
+export interface UserActivity {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  createdAt: string;
+  logins: number;
+  lastLoginAt: string | null;
+  lastLogoutAt: string | null;
+  /** Accepted signs; null where they are not recorded per user (the on-device mock). */
+  signs: number | null;
+  lastSignAt: string | null;
+}
+
+/** A moment in one account's history. "sign" says that the user signed, not what. */
+export type UserEventAction = 'user_signup' | 'user_login' | 'user_logout' | 'profile_update' | 'sign';
+
+export interface UserEvent {
+  id: string;
+  action: UserEventAction;
+  at: string;
+}
+
 // Error codes shared by the mock adapter and the FastAPI backend ({"error": {"code", "message"}}).
 export type ApiErrorCode =
   | 'validation'

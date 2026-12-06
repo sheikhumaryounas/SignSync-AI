@@ -478,6 +478,7 @@ export const ur: Record<StringKey, string> = {
   'email.didYouMean': 'کیا آپ کا مطلب {email} تھا؟',
   'email.useSuggestion': 'یہ استعمال کریں',
   'email.checkAgain': 'اپنی ای میل دیکھ لیں: کیا آپ کا مطلب {email} تھا؟ جو لکھا ہے وہی رکھنا ہو تو دوبارہ جاری رکھیں دبائیں۔',
+  'error.db_setup_missing': 'ڈیٹا بیس کی تیاری مکمل نہیں۔ Supabase کے SQL Editor میں supabase/schema.sql دوبارہ چلائیں۔',
   'error.email_not_confirmed': 'پہلے اپنی ای میل کی تصدیق کریں: ہماری بھیجی گئی ای میل میں لنک کھولیں، پھر سائن اِن کریں۔',
   'error.not_admin': 'یہ ایڈمن اکاؤنٹ نہیں ہے۔ عام سائن اِن استعمال کریں، یا ایڈمن کی تفصیلات درج کریں۔',
   'preview.badge': 'فرضی پیش نظارہ',

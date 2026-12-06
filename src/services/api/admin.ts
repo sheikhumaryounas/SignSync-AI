@@ -7,6 +7,8 @@ import {
   MetricsSummary,
   ModelVersion,
   NewSample,
+  UserActivity,
+  UserEvent,
   VocabEntry,
   VocabInput,
   VocabStatus,
@@ -60,6 +62,18 @@ export interface SettingsApi {
 export interface AuditApi {
   list(accessToken: string): Promise<AuditEntry[]>;
 }
+
+/**
+ * Admin role only: every non-admin account with its sign-in, sign-out and sign counts, and one account's
+ * recent history. Which sign a user made is never available here (SRS EUC5, EUC8 rule 1).
+ */
+export interface UserActivityApi {
+  list(accessToken: string): Promise<UserActivity[]>;
+  /** Newest first, at most USER_EVENTS_LIMIT. */
+  events(accessToken: string, userId: string): Promise<UserEvent[]>;
+}
+
+export const USER_EVENTS_LIMIT = 50;
 
 /** Fractions 0–1: the inputs take percentages, the store keeps fractions. */
 export function checkEvaluation(input: EvaluationInput): string | null {

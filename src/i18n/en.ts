@@ -476,6 +476,7 @@ export const en = {
   'email.didYouMean': 'Did you mean {email}?',
   'email.useSuggestion': 'Use this',
   'email.checkAgain': 'Check your email: did you mean {email}? Tap Continue again to keep what you typed.',
+  'error.db_setup_missing': 'The database is not fully set up. Run supabase/schema.sql again in the Supabase SQL Editor.',
   'error.email_not_confirmed': 'Confirm your email first: open the link we sent to your inbox, then sign in.',
   'error.not_admin': 'This account is not an admin account. Use Sign in instead, or enter admin details.',
   'preview.badge': 'Simulated preview',

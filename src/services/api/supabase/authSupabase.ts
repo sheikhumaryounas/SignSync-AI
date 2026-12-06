@@ -62,6 +62,10 @@ export function toApiError(e: unknown): ApiError {
     case 'bad_jwt':
     case 'PGRST301':
       return expired();
+    case 'PGRST202':
+    case 'PGRST205':
+      // A function or table the app needs is not in the database yet.
+      return new ApiError('forbidden', 'The database is not fully set up. Run supabase/schema.sql again.', { validation: 'db_setup_missing' });
     case '42501':
       // A table without GRANTs for signed-in users: a setup problem, not worth retrying.
       return new ApiError('forbidden', 'The database is missing permissions. Run supabase/schema.sql again.');
