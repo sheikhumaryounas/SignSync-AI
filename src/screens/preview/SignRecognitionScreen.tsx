@@ -10,7 +10,7 @@ import { useFeedback } from '../../context/FeedbackContext';
 import { useI18n } from '../../i18n';
 import { HeaderBar } from '../../components/preview/HeaderBar';
 import { FullscreenSignCamera } from '../../components/preview/FullscreenSignCamera';
-import { buildOutput, OutputItem, signName, signNameEn } from '../../services/preview/aiEngine';
+import { OutputItem, signName, signNameEn, signWords } from '../../services/preview/aiEngine';
 import { useRecognisableSigns } from '../../services/recognition/useRecognisableSigns';
 import { SignGuess, SignResult } from '../../services/recognition/signApi';
 import { FAILURES_BEFORE_HELP, logRepeatedFailures } from '../../services/recognition/recognitionLog';
@@ -40,14 +40,15 @@ export default function SignRecognitionScreen({ navigation }: Props) {
   const [draft, setDraft] = useState('');
   const [lastMs, setLastMs] = useState<number | null>(null);
 
-  const output = buildOutput(items);
+  // Only the signs made, by name ("Hello", "Thank you, Water"), with no sentence built around them.
+  const output = signWords(items);
   const lines = linesFor(preferences.outputLanguage, output.english, output.urdu);
   const signsOnly = items.filter((i): i is Extract<OutputItem, { kind: 'sign' }> => i.kind === 'sign');
   const last = items[items.length - 1];
 
-  // The whole sentence, in the user's output language, when audio feedback is on (SRS EUC1 step 10).
+  // Everything signed so far, in the user's output language, when audio feedback is on (SRS EUC1 step 10).
   const speakSentence = (next: OutputItem[], options: { auto: boolean }) => {
-    const o = buildOutput(next);
+    const o = signWords(next);
     const l = linesFor(preferences.outputLanguage, o.english, o.urdu);
     if (l.ur) speakText(l.ur, options);
     if (l.en) speakText(l.en, options);
@@ -60,8 +61,8 @@ export default function SignRecognitionScreen({ navigation }: Props) {
     speakSentence(next, { auto: true });
   };
 
-  // Only accepted answers reach the output. notify() gives the banner and vibration; the sentence
-  // is spoken above instead of the single sign name.
+  // Only accepted answers reach the output. notify() gives the banner and vibration; the words
+  // signed so far are spoken above.
   const accept = (guess: SignGuess) => {
     const name = signName(guess.sign, lang);
     notify({ tone: 'success', message: t('rec.recognised', { name, n: Math.round(guess.confidence * 100) }), speak: false });
@@ -146,7 +147,7 @@ export default function SignRecognitionScreen({ navigation }: Props) {
       />
 
       {/* The alternative input mode (SRS EUC3 rule 2), next to the camera because it is another
-          way to say something. Typed words join the same sentence in Translation below, where the
+          way to say something. Typed words join the signed words in Translation below, where the
           hearing person reads and hears them. */}
       {typing ? (
         <Card style={styles.card}>
