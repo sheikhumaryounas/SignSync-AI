@@ -89,6 +89,15 @@ export const buildOutput = (items: OutputItem[]): { english: string; urdu: strin
   return { english: en.join(' '), urdu: ur.join(' ') };
 };
 
+/**
+ * Only the signs that were made, by name, in order: "Hello", or "Thank you, Water". No sentence is
+ * built around them and no full stop is added. Typed text is kept exactly as written, in both lines.
+ */
+export const signWords = (items: OutputItem[]): { english: string; urdu: string } => ({
+  english: items.map((i) => (i.kind === 'sign' ? signNameEn(i.guess.sign) : i.text)).join(', '),
+  urdu: items.map((i) => (i.kind === 'sign' ? signNameUr(i.guess.sign) : i.text)).join('، '),
+});
+
 // Extra words that should trigger a sign, beyond its own English and Urdu names.
 const SIGN_ALIASES: Record<string, string[]> = {
   psl_001: ['assalamualaikum', 'salam', 'سلام', 'وعلیکم السلام'],

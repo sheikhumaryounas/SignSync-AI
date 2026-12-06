@@ -11,7 +11,7 @@ import { HeaderBar } from '../../components/preview/HeaderBar';
 import { SignAvatarComponent } from '../../components/preview/SignAvatarComponent';
 import { SignCameraSheet } from '../../components/preview/SignCameraSheet';
 import { SignGuess } from '../../services/recognition/signApi';
-import { bilingualText, buildOutput, mapTextToSignSequence, OutputItem, signNameEn } from '../../services/preview/aiEngine';
+import { bilingualText, mapTextToSignSequence, OutputItem, signNameEn, signWords } from '../../services/preview/aiEngine';
 import { isUrduText, linesFor, timeLabel } from '../../utils/format';
 
 type Side = 'signer' | 'speaker';
@@ -27,9 +27,10 @@ interface ChatTurn {
 const minutesAgo = (n: number) => new Date(Date.now() - n * 60000).toISOString();
 
 const seedTurns = (): ChatTurn[] => [
-  { id: 'seed1', side: 'signer', textUrdu: 'السلام علیکم! مجھے ڈاکٹر سے ملنا ہے۔', textEnglish: 'Assalam-o-Alaikum! I want to meet the doctor.', at: minutesAgo(3) },
+  // Signer turns show only the signs made, as a real one does (see sendSigned).
+  { id: 'seed1', side: 'signer', textUrdu: 'ہیلو، بیمار', textEnglish: 'Hello, Sick', at: minutesAgo(3) },
   { id: 'seed2', side: 'speaker', textUrdu: 'وعلیکم السلام! ڈاکٹر صاحب کمرہ نمبر 4 میں موجود ہیں۔', textEnglish: 'Wa-Alaikum-Assalam! The doctor is in Room 4.', at: minutesAgo(2) },
-  { id: 'seed3', side: 'signer', textUrdu: 'شکریہ، کیا دوا بھی وہیں ملے گی؟', textEnglish: 'Thank you. Will I get medicine there too?', at: minutesAgo(1) },
+  { id: 'seed3', side: 'signer', textUrdu: 'شکریہ', textEnglish: 'Thank you', at: minutesAgo(1) },
 ];
 
 const SAMPLE_SPEECH = {
@@ -66,14 +67,14 @@ export default function BidirectionalChatScreen() {
     setTurns((prev) => [...prev, { ...turn, id: `turn_${Date.now()}`, at: new Date().toISOString() }]);
   };
 
-  // The signer's message: the signs (and any typed words) become one sentence through the sentence
-  // engine (SRS 3.2.2, 3.2.4), shown in the thread and spoken for the hearing person.
+  // The signer's message: only the signs made (and any typed words), by name, with no sentence built
+  // around them. Shown in the thread and spoken for the hearing person.
   const sendSigned = (items: OutputItem[]) => {
     const guesses = items.flatMap((i) => (i.kind === 'sign' ? [i.guess as SignGuess] : []));
     setSigned((prev) => [...prev, ...guesses]);
-    const sentence = buildOutput(items);
-    addTurn({ side: 'signer', textUrdu: sentence.urdu, textEnglish: sentence.english });
-    speakText(preferences.outputLanguage === 'english' ? sentence.english : sentence.urdu, { auto: true });
+    const words = signWords(items);
+    addTurn({ side: 'signer', textUrdu: words.urdu, textEnglish: words.english });
+    speakText(preferences.outputLanguage === 'english' ? words.english : words.urdu, { auto: true });
   };
 
   const sendText = () => {

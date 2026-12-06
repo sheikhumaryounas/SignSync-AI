@@ -6,7 +6,7 @@ import { palette, radius, spacing, useDirection, themedStyles, weight } from '..
 import { AppText, Button, Input, Notice } from '../ui';
 import { useI18n } from '../../i18n';
 import { useFeedback } from '../../context/FeedbackContext';
-import { buildOutput, OutputItem, signName } from '../../services/preview/aiEngine';
+import { OutputItem, signName, signWords } from '../../services/preview/aiEngine';
 import { FAILURES_BEFORE_HELP, logRepeatedFailures } from '../../services/recognition/recognitionLog';
 import { SignRecorder } from './SignRecorder';
 
@@ -19,8 +19,8 @@ interface SignCameraSheetProps {
 
 const TYPED_MAX = 200;
 
-// Bottom sheet with the camera, for one message from the signer inside the conversation. Signs build
-// up into one sentence until Send (SRS 3.2.2). Only accepted signs are added (EUC1 rule 2); after a
+// Bottom sheet with the camera, for one message from the signer inside the conversation. Signs are
+// collected, by name, until Send. Only accepted signs are added (EUC1 rule 2); after a
 // rejected sign the signer signs again, types instead (EUC3 rule 2) or carries on.
 export function SignCameraSheet({ visible, onClose, onSend }: SignCameraSheetProps) {
   const { t, lang } = useI18n();
@@ -67,7 +67,8 @@ export function SignCameraSheet({ visible, onClose, onSend }: SignCameraSheetPro
     onClose();
   };
 
-  const preview = buildOutput(items);
+  // The same words the conversation will show once sent.
+  const preview = signWords(items);
   const previewLine = lang === 'ur' ? preview.urdu : preview.english;
 
   return (
