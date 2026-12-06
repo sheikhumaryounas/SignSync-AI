@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 import { palette, radius, spacing, themedStyles, weight } from '../../theme';
 import { AppText } from './AppText';
+import { useFeedback } from '../../context/FeedbackContext';
 
 export type ChipTone = 'default' | 'teal' | 'dashed' | 'glass' | 'tealSolid';
 
@@ -15,6 +16,7 @@ interface ChipProps {
 }
 
 export function Chip({ label, selected = false, tone = 'default', onPress, onLongPress, accessibilityHint }: ChipProps) {
+  const { haptic } = useFeedback();
   const cleanLabel = (label ?? '').replace(/(\s*[·•,]\s*)+$/, '').trim();
   if (!cleanLabel) return null;
 
@@ -32,7 +34,15 @@ export function Chip({ label, selected = false, tone = 'default', onPress, onLon
   return (
     <Pressable
       onPress={onPress}
-      onLongPress={onLongPress}
+      // A tap says the long press was caught, as the platform does.
+      onLongPress={
+        onLongPress
+          ? () => {
+              haptic('tap');
+              onLongPress();
+            }
+          : undefined
+      }
       accessibilityHint={accessibilityHint}
       disabled={!onPress && !onLongPress}
       accessibilityRole={onPress ? 'button' : 'text'}

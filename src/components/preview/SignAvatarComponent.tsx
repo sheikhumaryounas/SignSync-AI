@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, StyleSheet, View } from 'react-native';
 import Svg, { Circle, G, Line, Path, Rect } from 'react-native-svg';
 import { palette, radius, spacing, useDirection, themedStyles } from '../../theme';
 import { SignVocabularyItem } from '../../types';
 import { AppText, Button, Card, Chip, IconButton, SegmentedControl, StatusPill } from '../ui';
 import { usePreview } from '../../context/PreviewContext';
+import { useFeedback } from '../../context/FeedbackContext';
 import { useI18n } from '../../i18n';
 import { signDescription, signName, signNameUr } from '../../services/preview/aiEngine';
 import { HandPose, HandShape, restPose, signPoses } from './signPoses';
@@ -114,8 +115,14 @@ export const SignAvatarComponent: React.FC<{ signs: SignVocabularyItem[] }> = ({
   const { t, lang } = useI18n();
   const { row } = useDirection();
   const { speakText, stopSpeaking, isSpeaking, preferences } = usePreview();
+  const { haptic } = useFeedback();
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(true);
+  // A light tap as each next sign starts, on the first pass only: the sequence loops, and a
+  // vibration every few seconds for as long as the screen is open would only annoy.
+  const indexRef = useRef(0);
+  indexRef.current = index;
+  const firstPass = useRef(true);
   // Starts at the saved speed (0.5, 1 or 1.5); anything else falls back to normal.
   const [speed, setSpeed] = useState<Speed>(() => SPEEDS.find((s) => Number(s) === preferences.avatarSpeed) ?? '1');
   const [phase, setPhase] = useState(0);
@@ -141,6 +148,7 @@ export const SignAvatarComponent: React.FC<{ signs: SignVocabularyItem[] }> = ({
   useEffect(() => {
     setIndex(0);
     setPlaying(true);
+    firstPass.current = true;
   }, [signsKey]);
 
   // The hand motion. Skipped under reduce-motion; the sign still advances and is described in text.
@@ -155,9 +163,14 @@ export const SignAvatarComponent: React.FC<{ signs: SignVocabularyItem[] }> = ({
     if (!playing) return;
     const total = signsKey ? signsKey.split(',').length : 0;
     if (total <= 1) return;
-    const id = setInterval(() => setIndex((i) => (i + 1) % total), SIGN_DURATION_MS / multiplier);
+    const id = setInterval(() => {
+      const next = (indexRef.current + 1) % total;
+      if (next === 0) firstPass.current = false;
+      else if (firstPass.current) haptic('tap');
+      setIndex(next);
+    }, SIGN_DURATION_MS / multiplier);
     return () => clearInterval(id);
-  }, [playing, signsKey, multiplier]);
+  }, [playing, signsKey, multiplier, haptic]);
 
   return (
     <Card style={styles.card}>
@@ -215,6 +228,7 @@ export const SignAvatarComponent: React.FC<{ signs: SignVocabularyItem[] }> = ({
               onPress={() => {
                 setIndex(0);
                 setPlaying(true);
+                firstPass.current = true;
               }}
             />
             <SegmentedControl<Speed>

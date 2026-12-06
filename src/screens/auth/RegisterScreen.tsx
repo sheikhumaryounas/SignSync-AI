@@ -5,6 +5,7 @@ import { OutputLanguage, RootStackParamList } from '../../types';
 import { palette, radius, shadow, spacing, useDirection, themedStyles, weight } from '../../theme';
 import { AppText, Button, IconBadge, IconName, Input, Notice, Screen, SegmentedControl } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
+import { useFeedback } from '../../context/FeedbackContext';
 import { apiErrorText, StringKey, useI18n } from '../../i18n';
 import {
   ApiError,
@@ -34,6 +35,7 @@ export default function RegisterScreen({ navigation }: Props) {
   const { row, start } = useDirection();
   const { t } = useI18n();
   const auth = useAuth();
+  const { haptic } = useFeedback();
   const [step, setStep] = useState<1 | 2>(1);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -88,6 +90,8 @@ export default function RegisterScreen({ navigation }: Props) {
       await auth.register({ name: name.trim().replace(/\s+/g, ' '), email: email.trim(), phone: phone.trim() || undefined, password, role, outputLanguage });
     } catch (e) {
       setSubmitting(false);
+      // Only a failed submit vibrates, not the checks while typing.
+      haptic('error');
       // EUC5 alt-flow 2.2: a registered email sends the user back with a Sign in option.
       if (e instanceof ApiError && (e.code === 'email_taken' || e.code === 'validation')) {
         setEmailTaken(e.code === 'email_taken');

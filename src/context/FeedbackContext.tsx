@@ -6,6 +6,7 @@ import * as Speech from 'expo-speech';
 import { palette, spacing, themedStyles } from '../theme';
 import { Notice, NoticeTone } from '../components/ui/Notice';
 import { usePreferences } from './PreferencesContext';
+import { useAuth } from './AuthContext';
 import { useI18n } from '../i18n';
 import { useThemeMode } from './ThemeContext';
 
@@ -33,7 +34,8 @@ interface FeedbackValue {
   notify: (event: FeedbackEvent) => void;
   /**
    * Vibration only, for moments that already show or say something on screen (a new chat
-   * bubble, the repeat prompt). Does nothing when the user has haptic feedback off.
+   * bubble, the repeat prompt). Does nothing when the user has haptic feedback off. Before sign
+   * in there is no preference yet, so it always vibrates (a failed sign in or registration).
    */
   haptic: (kind: HapticKind) => void;
   /** Plays a single channel, used when the user switches it on in Preferences. */
@@ -105,6 +107,9 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
   // Read through a ref so a notify() fired right after saving uses the new channels.
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
+  const { user } = useAuth();
+  const signedInRef = useRef(!!user);
+  signedInRef.current = !!user;
 
   const notify = useCallback(
     (event: FeedbackEvent) => {
@@ -118,7 +123,7 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
   );
 
   const haptic = useCallback((kind: HapticKind) => {
-    if (prefsRef.current.hapticFeedback) vibrate(kind);
+    if (!signedInRef.current || prefsRef.current.hapticFeedback) vibrate(kind);
   }, []);
 
   const preview = useCallback(

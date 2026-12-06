@@ -6,6 +6,7 @@ import { palette, spacing, useDirection, themedStyles, weight } from '../../them
 import { AppText, Button, Chip, Input, Notice, Screen } from '../../components/ui';
 import { LanguageToggle } from '../../components/LanguageToggle';
 import { useAuth } from '../../context/AuthContext';
+import { useFeedback } from '../../context/FeedbackContext';
 import { apiErrorText, StringKey, useI18n } from '../../i18n';
 import { ApiError, EMAIL_MAX_LENGTH, PASSWORD_MAX_LENGTH, validateIdentifier } from '../../services/api';
 import { DEMO_ACCOUNTS, DEMO_PASSWORD } from '../../services/api/mock/authMock';
@@ -26,6 +27,7 @@ export default function LoginScreen({ navigation }: Props) {
   const { t } = useI18n();
   const { row, end } = useDirection();
   const auth = useAuth();
+  const { haptic } = useFeedback();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [emailError, setEmailError] = useState<string>();
@@ -48,6 +50,8 @@ export default function LoginScreen({ navigation }: Props) {
       if (forbidden && as === 'admin') setFormError(t('error.not_admin'));
       else if (forbidden && e.details?.validation === 'use_admin_signin') setFormError(t('error.use_admin_signin'));
       else setFormError(apiErrorText(e, t));
+      // The error is only written on the form: a vibration tells a user who looked away.
+      haptic('error');
       setSubmitting(false);
     }
   };

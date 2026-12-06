@@ -74,6 +74,8 @@ export default function BidirectionalChatScreen() {
     setSigned((prev) => [...prev, ...guesses]);
     const words = signWords(items);
     addTurn({ side: 'signer', textUrdu: words.urdu, textEnglish: words.english });
+    // The signer cannot hear their message being spoken: this confirms it went.
+    haptic('success');
     speakText(preferences.outputLanguage === 'english' ? words.english : words.urdu, { auto: true });
   };
 
