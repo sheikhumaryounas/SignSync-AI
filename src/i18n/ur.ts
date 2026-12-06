@@ -140,6 +140,7 @@ export const ur: Record<StringKey, string> = {
   'error.threshold_range': 'حد 30% اور 95% کے درمیان ہونی چاہیے۔',
   'logs.user_signup': 'اکاؤنٹ بنایا',
   'logs.user_login': 'سائن اِن کیا',
+  'logs.user_logout': 'سائن آؤٹ کیا',
   'logs.login_failed': 'غلط ای میل یا پاس ورڈ',
   'logs.login_locked': '5 غلط کوششوں کے بعد سائن اِن 15 منٹ کے لیے روک دیا گیا',
   'logs.login_blocked': 'سائن اِن رکا ہونے کے دوران کوشش کی',

@@ -138,6 +138,7 @@ export const en = {
   'error.threshold_range': 'The threshold must be between 30% and 95%.',
   'logs.user_signup': 'Created an account',
   'logs.user_login': 'Signed in',
+  'logs.user_logout': 'Signed out',
   'logs.login_failed': 'Wrong email or password',
   'logs.login_locked': 'Sign-in paused for 15 minutes after 5 wrong tries',
   'logs.login_blocked': 'Tried to sign in while sign-in was paused',

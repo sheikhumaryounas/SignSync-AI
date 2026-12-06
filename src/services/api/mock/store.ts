@@ -90,7 +90,7 @@ export const AUDIT_KEY = 'signsync.mock.audit.v1';
 
 // history_corrupt: damaged history records were skipped (SRS EUC8 exception 2), an integrity incident.
 export const SECURITY_ACTIONS = new Set(['access_denied', 'login_failed', 'login_locked', 'login_blocked', 'history_corrupt']);
-export const USER_ACTIONS = new Set(['user_signup', 'user_login', 'profile_update']);
+export const USER_ACTIONS = new Set(['user_signup', 'user_login', 'user_logout', 'profile_update']);
 
 // Retention. Security events and admin changes (SRS EUC9 rule 3) are kept for a year; dashboard
 // views and user sign-ins, which happen far more often, for 90 days. Each group has its own cap,

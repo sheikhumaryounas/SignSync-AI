@@ -7,6 +7,7 @@ import { SignVocabularyItem } from '../../types';
 import { aslSign } from './aslSigns';
 import { logRecognition } from './recognitionLog';
 import { recognitionThreshold, retiredSignIds } from '../api/mock/store';
+import { recordSignEvent } from '../supabase/activity';
 
 const PORT = 8000;
 
@@ -332,5 +333,7 @@ export async function recognizeSignVideo(uri: string): Promise<SignResult> {
   const retired = await retiredSignIds();
   const guesses = all.filter((g) => !retired.has(g.sign.id));
   const accepted = serverAccepted && guesses[0] === all[0];
+  // The admin's per-user sign count: who and when, never which sign. Not awaited.
+  recordSignEvent(accepted);
   return { guesses, processingMs, accepted };
 }

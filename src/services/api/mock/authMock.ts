@@ -250,7 +250,13 @@ export const mockAuth: AuthApi = {
     return withAvatar(account.user);
   },
 
-  async logout() {
+  async logout(accessToken) {
     await delay(100);
+    try {
+      const userId = userIdFromToken(accessToken);
+      await writeAudit(userId, 'user_logout', 'users', userId);
+    } catch {
+      // A token that is no longer valid has nobody to log.
+    }
   },
 };

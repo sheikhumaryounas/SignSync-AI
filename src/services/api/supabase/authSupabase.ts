@@ -284,6 +284,9 @@ export const supabaseAuth: AuthApi = {
   },
 
   async logout() {
+    // Logged while the session still exists, so the row belongs to this user.
+    const { data } = await db().auth.getSession().catch(() => ({ data: { session: null } }));
+    if (data.session) await logEvent(data.session.user.id, 'user_logout');
     await db().auth.signOut().catch(() => undefined);
   },
 };
