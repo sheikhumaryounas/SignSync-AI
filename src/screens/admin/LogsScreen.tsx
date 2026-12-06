@@ -10,8 +10,10 @@ import { apiErrorText, StringKey, useI18n } from '../../i18n';
 import { en } from '../../i18n/en';
 import { api, AuditCategory, AuditEntry } from '../../services/api';
 import { whenLabel } from '../../utils/format';
+import { UserActivityView } from './UserActivityView';
 
 type Filter = 'all' | 'admin' | 'users' | 'security';
+type View_ = 'log' | 'accounts';
 
 // The four filters group the five kinds of entry so they fit on a phone.
 const inFilter: Record<Filter, (c: AuditCategory) => boolean> = {
@@ -51,6 +53,8 @@ export default function LogsScreen() {
   const [list, setList] = useState<AuditEntry[] | null>(null);
   const [error, setError] = useState<string>();
   const [filter, setFilter] = useState<Filter>('all');
+  // The event log, or one card per account with its sign-ins, sign-outs and sign count.
+  const [view, setView] = useState<View_>('log');
   // Signs users made are usage, not audit events: hidden unless the admin asks for them.
   const [showSigns, setShowSigns] = useState(false);
 
@@ -106,6 +110,32 @@ export default function LogsScreen() {
       .filter(Boolean)
       .join(' · ');
 
+  const viewSwitch = (
+    <SegmentedControl<View_>
+      accessibilityLabel={t('logs.viewSwitch')}
+      value={view}
+      onChange={setView}
+      options={[
+        { value: 'log', label: t('logs.title') },
+        { value: 'accounts', label: t('users.title') },
+      ]}
+    />
+  );
+
+  if (view === 'accounts' && accessToken) {
+    return (
+      <SafeAreaView style={styles.root} edges={['top']}>
+        <View style={styles.head}>
+          <AppText variant="caption">{t('admin.label')}</AppText>
+          <AppText variant="title" accessibilityRole="header">
+            {t('users.title')}
+          </AppText>
+        </View>
+        <UserActivityView accessToken={accessToken} header={viewSwitch} />
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
       <View style={styles.head}>
@@ -119,6 +149,7 @@ export default function LogsScreen() {
             </View>
             {list ? <Chip label={t('logs.count', { n: rows.length })} tone="teal" /> : null}
           </View>
+          {viewSwitch}
           <SegmentedControl<Filter>
             accessibilityLabel={t('logs.title')}
             value={filter}
