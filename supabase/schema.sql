@@ -208,8 +208,84 @@ grant execute on function public.create_session(jsonb) to authenticated;
 -- Nothing is granted to anon: signed-out visitors can read none of these tables.
 -- ---------------------------------------------------------------------------
 
+-- ---------------------------------------------------------------------------
+-- User activity for administrators: sign-ins, sign-outs and how many signs each user made.
+-- ---------------------------------------------------------------------------
+
+-- True when the signed-in user is an administrator. Runs with the owner's rights so the policies
+-- below can ask it without the profiles policy calling itself.
+create or replace function public.is_admin()
+returns boolean
+language sql
+security definer
+set search_path = ''
+stable
+as $$
+  select exists (select 1 from public.profiles where id = auth.uid() and role = 'admin');
+$$;
+revoke all on function public.is_admin() from public;
+grant execute on function public.is_admin() to authenticated;
+
+-- One row per sign the recognition server answered. There is deliberately no column for which
+-- sign it was: administrators may count a user's signs and see when they signed, never what they
+-- said (SRS EUC5, EUC8 rule 1).
+create table if not exists public.sign_events (
+  id          bigint generated always as identity primary key,
+  user_id     uuid not null references auth.users (id) on delete cascade default auth.uid(),
+  accepted    boolean not null,
+  created_at  timestamptz not null default now()
+);
+create index if not exists sign_events_user_idx on public.sign_events (user_id, created_at desc);
+
+alter table public.sign_events enable row level security;
+
+drop policy if exists "sign_events: add own" on public.sign_events;
+create policy "sign_events: add own" on public.sign_events
+  for insert to authenticated with check (user_id = auth.uid());
+
+drop policy if exists "sign_events: read own or admin" on public.sign_events;
+create policy "sign_events: read own or admin" on public.sign_events
+  for select to authenticated using (user_id = auth.uid() or public.is_admin());
+
+-- Administrators read every account's profile and account history (sign-up, sign-in, sign-out,
+-- profile changes). Conversation history stays private: there is no admin policy on it.
+drop policy if exists "profiles: admins read all" on public.profiles;
+create policy "profiles: admins read all" on public.profiles
+  for select to authenticated using (public.is_admin());
+
+drop policy if exists "account_events: admins read all" on public.account_events;
+create policy "account_events: admins read all" on public.account_events
+  for select to authenticated using (public.is_admin());
+
+-- One row per account for the admin Users screen. Returns nothing to anyone but an administrator.
+create or replace function public.admin_user_activity()
+returns table (
+  id uuid, name text, email text, role text, created_at timestamptz,
+  logins bigint, last_login_at timestamptz, last_logout_at timestamptz,
+  signs bigint, last_sign_at timestamptz
+)
+language sql
+security definer
+set search_path = ''
+stable
+as $$
+  select
+    p.id, p.name, p.email, p.role, p.created_at,
+    (select count(*) from public.account_events e where e.user_id = p.id and e.action = 'user_login'),
+    (select max(e.created_at) from public.account_events e where e.user_id = p.id and e.action = 'user_login'),
+    (select max(e.created_at) from public.account_events e where e.user_id = p.id and e.action = 'user_logout'),
+    (select count(*) from public.sign_events s where s.user_id = p.id and s.accepted),
+    (select max(s.created_at) from public.sign_events s where s.user_id = p.id and s.accepted)
+  from public.profiles p
+  where public.is_admin()
+  order by 7 desc nulls last, p.created_at desc;
+$$;
+revoke all on function public.admin_user_activity() from public;
+grant execute on function public.admin_user_activity() to authenticated;
+
 grant usage on schema public to authenticated;
 grant select on public.profiles to authenticated;
+grant select, insert on public.sign_events to authenticated;
 grant select, insert on public.account_events to authenticated;
 grant select, insert, update, delete on public.communication_sessions to authenticated;
 grant select, insert, update, delete on public.translation_records to authenticated;
