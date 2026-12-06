@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList, UserRole } from '../../types';
 import { palette, spacing, useDirection, themedStyles, weight } from '../../theme';
@@ -11,7 +11,6 @@ import { apiErrorText, StringKey, useI18n } from '../../i18n';
 import { ApiError, EMAIL_MAX_LENGTH, PASSWORD_MAX_LENGTH, validateIdentifier } from '../../services/api';
 import { DEMO_ACCOUNTS, DEMO_PASSWORD } from '../../services/api/mock/authMock';
 import { AuthHeader } from './AuthHeader';
-import { SUPPORT_EMAIL } from '../user/HelpSupportScreen';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Login'>;
 
@@ -25,7 +24,7 @@ const demoRoles: { role: UserRole; label: string }[] = [
 
 export default function LoginScreen({ navigation }: Props) {
   const { t } = useI18n();
-  const { row, end } = useDirection();
+  const { row } = useDirection();
   const auth = useAuth();
   const { haptic } = useFeedback();
   const [email, setEmail] = useState('');
@@ -36,7 +35,6 @@ export default function LoginScreen({ navigation }: Props) {
   const [formError, setFormError] = useState<string>();
   // Which button shows the spinner: the normal sign-in or the admin one.
   const [submitting, setSubmitting] = useState<'user' | 'admin' | false>(false);
-  const [showForgot, setShowForgot] = useState(false);
 
   const signIn = async (signInEmail: string, signInPassword: string, as: 'user' | 'admin' = 'user') => {
     setSubmitting(as);
@@ -123,26 +121,7 @@ export default function LoginScreen({ navigation }: Props) {
         onSubmitEditing={() => onSubmit()}
       />
 
-      <Pressable onPress={() => setShowForgot((s) => !s)} hitSlop={12} style={[styles.forgot, { alignSelf: end }]} accessibilityRole="button">
-        <AppText variant="caption" color={palette.tealInk} style={styles.link}>
-          {t('login.forgot')}
-        </AppText>
-      </Pressable>
       {auth.signedOutReason === 'offline' && !formError ? <Notice tone="warning" message={t('auth.offline')} /> : null}
-      {/* No reset email until the backend is live: a real way to get help instead of a dead end. */}
-      {showForgot ? (
-        <View style={styles.forgotBox}>
-          <Notice message={t('login.forgotInfo', { email: SUPPORT_EMAIL })} />
-          <Button
-            title={t('login.forgotEmail')}
-            variant="ghost"
-            icon="mail-outline"
-            onPress={() =>
-              Linking.openURL(`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(t('login.forgotSubject'))}`).catch(() => undefined)
-            }
-          />
-        </View>
-      ) : null}
       {formError ? <Notice tone="error" message={formError} /> : null}
 
       <Button title={t('login.submit')} loading={submitting === 'user'} disabled={!!submitting} onPress={() => onSubmit()} />
@@ -184,8 +163,6 @@ export default function LoginScreen({ navigation }: Props) {
 const styles = themedStyles(() => ({
   content: { flexGrow: 1, gap: spacing.lg, paddingHorizontal: spacing.xl },
   title: { gap: spacing.xs, marginTop: spacing.sm },
-  forgot: { marginTop: -spacing.sm },
-  forgotBox: { gap: spacing.sm },
   link: { ...weight.semibold },
   footer: { justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap' },
   demo: { marginTop: 'auto', gap: spacing.sm, paddingTop: spacing.lg, borderTopWidth: 1, borderTopColor: palette.line2 },
