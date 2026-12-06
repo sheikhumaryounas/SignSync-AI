@@ -157,6 +157,36 @@ computer, are in [server/README.md](server/README.md).
 
 Umar Younas, Saad Zeeshan and Burhan Raza.
 
+### Keeping your copy in step with `main`
+
+Usually `git pull` is all you need. After pulling changes to `package.json`, run `npm install`; after
+changes to `server/requirements.txt`, run
+`server\.venv\Scripts\python -m pip install -r server\requirements.txt`.
+
+**`main` was rewritten once, on 6 December 2026.** Commit `73ccc279` ("Show only the signed words
+instead of a built sentence") was replaced by three commits with the same code (`6f1233e2`,
+`61efaa21`, `c20744b1`). If you pulled between those two pushes, a plain `git pull` will fail or
+create a tangled merge. Check with:
+
+```bash
+git branch --contains 73ccc279
+```
+
+If that lists `main`, your `main` has the old commit. Save or commit any work of your own first
+(`git stash` keeps uncommitted changes), then move your `main` to the new history:
+
+```bash
+git fetch origin
+git reset --hard origin/main
+```
+
+`git reset --hard` deletes uncommitted changes, which is why you stash them first; `git stash pop`
+brings them back afterwards. If you have your own commits on top of the old `main`, don't reset:
+rebase them with `git rebase --onto origin/main 73ccc279`.
+
+If it lists nothing, or says it can't find `73ccc279`, your `main` never had the old commit and
+`git pull` is enough.
+
 ## License
 
 MIT, see [LICENSE](LICENSE).
