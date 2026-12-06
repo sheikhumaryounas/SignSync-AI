@@ -17,7 +17,6 @@ export const en = {
   'welcome.signIn': 'Login',
 
   'login.title': 'Welcome back',
-  'auth.expired': 'Your session has ended. Please sign in again.',
   'auth.offline': 'SignSync could not be reached, so you were signed out. Check your connection and sign in again.',
   'login.identifier': 'Email or phone number',
   'login.subtitle': 'Sign in to load your settings and history.',

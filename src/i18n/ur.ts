@@ -19,7 +19,6 @@ export const ur: Record<StringKey, string> = {
   'welcome.signIn': 'لاگ اِن',
 
   'login.title': 'خوش آمدید',
-  'auth.expired': 'آپ کا سیشن ختم ہو گیا ہے۔ براہ کرم دوبارہ سائن اِن کریں۔',
   'auth.offline': 'SignSync سے رابطہ نہیں ہو سکا، اس لیے آپ سائن آؤٹ ہو گئے۔ اپنا کنکشن دیکھیں اور دوبارہ سائن اِن کریں۔',
   'login.identifier': 'ای میل یا فون نمبر',
   'login.subtitle': 'اپنی ترتیبات اور ہسٹری کے لیے سائن اِن کریں۔',

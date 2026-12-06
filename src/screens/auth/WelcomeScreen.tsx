@@ -29,8 +29,8 @@ export default function WelcomeScreen({ navigation }: Props) {
       <View style={styles.top}>
         <LanguageToggle />
       </View>
-      {/* SRS EUC5 exception 2: say why the user is signed out when the app did it. */}
-      {signedOutReason ? <Notice tone="warning" message={t(`auth.${signedOutReason}`)} /> : null}
+      {/* Signed out because SignSync could not be reached: say so. An ended session needs no notice. */}
+      {signedOutReason === 'offline' ? <Notice tone="warning" message={t('auth.offline')} /> : null}
       <View style={styles.hero}>
         <Image
           source={require('../../../assets/logo_cropped.png')}

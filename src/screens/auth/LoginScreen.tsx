@@ -128,7 +128,7 @@ export default function LoginScreen({ navigation }: Props) {
           {t('login.forgot')}
         </AppText>
       </Pressable>
-      {auth.signedOutReason && !formError ? <Notice tone="warning" message={t(`auth.${auth.signedOutReason}`)} /> : null}
+      {auth.signedOutReason === 'offline' && !formError ? <Notice tone="warning" message={t('auth.offline')} /> : null}
       {/* No reset email until the backend is live: a real way to get help instead of a dead end. */}
       {showForgot ? (
         <View style={styles.forgotBox}>
