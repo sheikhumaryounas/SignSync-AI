@@ -11,6 +11,12 @@ export const quickPhrases: { label: StringKey; ur: string; en: string }[] = [
   { label: 'phrase.food', ur: 'مجھے کھانا اور پانی چاہیے', en: 'I need food and water' },
 ];
 
+// There is no real speech recognition yet: the microphone in a conversation stands in this sentence.
+export const SAMPLE_SPEECH = {
+  ur: 'براہ کرم تشریف رکھیں، آپ کی دوا پانچ منٹ میں تیار ہو جائے گی۔',
+  en: 'Please take a seat. Your medicine will be ready in five minutes.',
+};
+
 export const defaultUserPreferences: UserPreference = {
   userId: 'usr_deaf_01',
   themeMode: 'light',

@@ -43,6 +43,8 @@ interface SignRecorderProps {
   fill?: boolean;
   insets?: { top: number; bottom: number };
   topRight?: React.ReactNode;
+  /** Full screen only: more controls floating under Record, e.g. a conversation's Send. */
+  footer?: React.ReactNode;
 }
 
 export function signErrorKey(e: unknown): StringKey {
@@ -60,6 +62,7 @@ export function SignRecorder({
   fill = false,
   insets = { top: 0, bottom: 0 },
   topRight,
+  footer,
 }: SignRecorderProps) {
   const navigation = useNavigation<any>();
   const { user } = useAuth();
@@ -359,6 +362,7 @@ export function SignRecorder({
           onPress={start}
         />
       )}
+      {fill ? footer : null}
       </View>
     </View>
   );

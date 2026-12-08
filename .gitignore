@@ -43,7 +43,6 @@ yarn-error.*
 # env & secrets
 .env
 .env.*
-!.env.example
 
 # python (backend / ml)
 __pycache__/

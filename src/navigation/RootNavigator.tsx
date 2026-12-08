@@ -10,6 +10,8 @@ import RegisterScreen from '../screens/auth/RegisterScreen';
 import SignRecognitionScreen from '../screens/preview/SignRecognitionScreen';
 import VoiceSignScreen from '../screens/preview/VoiceSignScreen';
 import TextToSignScreen from '../screens/preview/TextToSignScreen';
+import RoomLobbyScreen from '../screens/preview/RoomLobbyScreen';
+import RoomChatScreen from '../screens/preview/RoomChatScreen';
 import PreferencesScreen from '../screens/user/PreferencesScreen';
 import SessionDetailScreen from '../screens/user/SessionDetailScreen';
 import EditProfileScreen from '../screens/user/EditProfileScreen';
@@ -55,6 +57,9 @@ export default function RootNavigator() {
           <Stack.Screen name="SignRecognition" component={SignRecognitionScreen} />
           <Stack.Screen name="VoiceSign" component={VoiceSignScreen} />
           <Stack.Screen name="TextToSign" component={TextToSignScreen} />
+          <Stack.Screen name="RoomLobby" component={RoomLobbyScreen} />
+          {/* No swipe-back: leaving a live room goes through "End conversation". */}
+          <Stack.Screen name="RoomChat" component={RoomChatScreen} options={{ gestureEnabled: false }} />
         </Stack.Group>
       )}
     </Stack.Navigator>

@@ -106,6 +106,58 @@ export interface HistoryQuery {
   limit?: number;
 }
 
+// ---------- SignSync Connect rooms (SRS extension, see rooms.ts) ----------
+
+/** What a person does in a room. Each phone keeps its own side for the whole conversation. */
+export type RoomSide = 'signer' | 'speaker';
+
+export interface Room {
+  id: string;
+  /** Six digits, e.g. "482913". Shown as "482 913". Unique among open rooms. */
+  code: string;
+  createdBy: string;
+  status: 'open' | 'ended';
+  createdAt: string;
+  endedAt?: string;
+}
+
+export interface RoomParticipant {
+  userId: string;
+  name: string;
+  side: RoomSide;
+  /** True while that person has the room open on their phone (realtime presence). */
+  online: boolean;
+}
+
+export interface RoomMessage {
+  id: string;
+  roomId: string;
+  senderId: string;
+  senderName: string;
+  side: RoomSide;
+  inputMode: 'sign' | 'speech' | 'text';
+  textEn: string;
+  textUr: string;
+  /** Recognised signs with their scores; empty for typed or spoken messages. */
+  signSequence: SignToken[];
+  createdAt: string;
+}
+
+export type NewRoomMessage = Pick<RoomMessage, 'inputMode' | 'textEn' | 'textUr' | 'signSequence'>;
+
+export type RoomConnection = 'connecting' | 'live' | 'offline';
+
+export interface RoomEvents {
+  /** A new message from either person, including this phone's own once the server has it. */
+  onMessage: (message: RoomMessage) => void;
+  /** The full participant list, whenever someone joins, leaves or goes on or offline. */
+  onParticipants: (participants: RoomParticipant[]) => void;
+  /** Someone ended the room. Nothing more can be sent. */
+  onEnded: () => void;
+  /** State of this phone's realtime link, for the "reconnecting" notice. */
+  onConnection?: (state: RoomConnection) => void;
+}
+
 // ---------- Vocabulary & dataset (EUC9, tables gesture_vocabulary + dataset_samples) ----------
 
 export type VocabCategory = 'greetings' | 'daily' | 'medical' | 'emergency' | 'questions' | 'feelings' | 'numbers';
@@ -326,6 +378,10 @@ export type ApiErrorCode =
   | 'forbidden'
   | 'duplicate'
   | 'network'
+  /** SignSync Connect: the room already has two people in it. */
+  | 'room_full'
+  /** SignSync Connect: the room was ended and can no longer be joined or written to. */
+  | 'room_ended'
   | 'unknown';
 
 export class ApiError extends Error {

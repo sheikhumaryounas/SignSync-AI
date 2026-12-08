@@ -86,6 +86,10 @@ export function apiErrorText(e: unknown, t: I18nValue['t']): string {
     }
     case 'network':
       return t('error.network');
+    case 'room_full':
+      return t('error.room_full');
+    case 'room_ended':
+      return t('error.room_ended');
     default:
       return t('error.unknown');
   }

@@ -101,6 +101,9 @@ export type RootStackParamList = {
   SignRecognition: { initialMode?: 'live' | 'practice'; targetSignId?: string } | undefined;
   VoiceSign: undefined;
   TextToSign: undefined;
+  /** SignSync Connect: create a room or join one with its code. */
+  RoomLobby: undefined;
+  RoomChat: { roomId: string; code: string; side: 'signer' | 'speaker' };
   // Users reach settings from Profile and Home; admins keep it as a tab.
   Preferences: undefined;
   EditProfile: undefined;

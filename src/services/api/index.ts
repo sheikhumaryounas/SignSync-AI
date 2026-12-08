@@ -10,6 +10,8 @@ import { mockPreferences } from './mock/preferencesMock';
 import { mockAudit, mockMetrics, mockSettings, mockVocabulary } from './mock/adminMock';
 import { supabaseAuth } from './supabase/authSupabase';
 import { supabaseHistory } from './supabase/historySupabase';
+import { RoomsApi } from './rooms';
+import { createMockRooms } from './mock/roomsMock';
 import { isSupabaseConfigured } from '../supabase/client';
 import { ApiError } from './types';
 
@@ -51,6 +53,10 @@ function guarded<T extends object>(adapter: T): T {
 // Accounts and history use Supabase when .env holds its URL and key; the rest is still mock.
 export const usingSupabase = isSupabaseConfigured;
 
+// SignSync Connect rooms are mock on every setup until the Supabase adapter exists (see rooms.ts).
+const authAdapter = usingSupabase ? supabaseAuth : mockAuth;
+const rooms = createMockRooms(async (token) => (await authAdapter.me(token)).name);
+
 export const api: {
   auth: AuthApi;
   preferences: PreferencesApi;
@@ -60,8 +66,9 @@ export const api: {
   audit: AuditApi;
   settings: SettingsApi;
   userActivity: UserActivityApi;
+  rooms: RoomsApi;
 } = {
-  auth: guarded(usingSupabase ? supabaseAuth : mockAuth),
+  auth: guarded(authAdapter),
   preferences: guarded(mockPreferences),
   history: guarded(usingSupabase ? supabaseHistory : mockHistory),
   vocabulary: guarded(mockVocabulary),
@@ -69,6 +76,8 @@ export const api: {
   audit: guarded(mockAudit),
   settings: guarded(mockSettings),
   userActivity: guarded(usingSupabase ? supabaseActivity : mockActivity),
+  // subscribe returns its stop function straight away, so it stays outside the async guard.
+  rooms: { ...guarded(rooms), subscribe: rooms.subscribe },
 };
 
 export * from './types';
@@ -76,4 +85,5 @@ export { suggestEmail, validateEmail, validatePassword, validateName, validatePh
 export type { ValidationCode } from './auth';
 export { hasFeedbackChannel, defaultSettingsFor, sameSettings } from './preferences';
 export { HISTORY_PAGE_SIZE } from './history';
+export { formatRoomCode, normalizeRoomCode, ROOM_CODE_LENGTH } from './rooms';
 export { DEFAULT_MIN_CONFIDENCE, findDuplicate, LATENCY_BUDGET_MS, MIN_CONFIDENCE_RANGE, SAMPLE_MAX_BYTES, SAMPLE_MIME } from './admin';

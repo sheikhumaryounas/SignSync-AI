@@ -74,13 +74,8 @@ on-device mock, so you can skip this section if you only work on recognition or 
 ### Joining the team's Supabase project
 
 Ask whoever owns the team's Supabase project for its **Project URL** and **anon (publishable) key**.
-Get them in a private message, never through GitHub. Then, in the project folder:
-
-```powershell
-Copy-Item .env.example .env
-```
-
-Open `.env` and paste the two values:
+Get them in a private message, never through GitHub. Then create a file named `.env` in the project
+folder, next to `package.json`, with these two lines, and paste in the two values:
 
 ```
 EXPO_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
@@ -134,6 +129,22 @@ Nobody can make themselves admin from the app.
 - **"Confirm your email first"**: **Confirm email** is still on (step 3 above).
 - **The app still uses the demo accounts**: `.env` is missing, is not in the project root next to
   `package.json`, or Expo wasn't restarted with `-c`.
+
+## SignSync Connect (two-phone conversation)
+
+With SignSync Connect each person can talk from their own phone: one starts a room and gets a six-digit code, the other
+joins with that code (Conversation tab → SignSync Connect, next to Messages / Sign guide). The app side is done; the backend is not.
+Rooms still run on a mock ([src/services/api/mock/roomsMock.ts](src/services/api/mock/roomsMock.ts)),
+so two real phones cannot reach each other yet.
+
+To try it before the backend exists, open the web app (`npm run web`) in **two tabs of the same
+browser**, sign in to a different account in each, start a room in one tab and join it from the other.
+
+**For the backend:** the contract is the `RoomsApi` interface in
+[src/services/api/rooms.ts](src/services/api/rooms.ts). Its comment lists the rules each call must
+follow. Write a Supabase adapter (tables for rooms, participants and messages; Realtime for messages
+and presence; row level security so only a room's two people can read it), then switch `rooms` in
+[src/services/api/index.ts](src/services/api/index.ts) to it. The screens don't need to change.
 
 ## Code layout
 

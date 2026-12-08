@@ -1,0 +1,38 @@
+import { NewRoomMessage, Room, RoomEvents, RoomMessage, RoomSide } from './types';
+
+/**
+ * SignSync Connect: two-phone conversation (SRS extension: each person talks from their own phone).
+ *
+ * One person creates a room and reads its six-digit code to the other, who joins with it. A room
+ * holds two people. Every message goes through the server to the other phone straight away, and
+ * each phone turns it into its own output: speech and text for a hearing person, the sign avatar
+ * and a vibration for a Deaf person. Either person can end the room, which ends it for both.
+ *
+ * Mock now (mock/roomsMock.ts). The Supabase adapter should follow the same rules:
+ * - create: a new open room with a code no other open room uses; the caller joins it on `side`.
+ * - join: by code. 'not_found' if no open room has it, 'room_ended' if it has ended, 'room_full'
+ *   if two other people are in it. Joining a room you are already in just returns it.
+ * - messages: the whole conversation so far, oldest first, so a phone that reconnects catches up.
+ * - send: stores the message and delivers it to both phones through `subscribe` (the sender
+ *   gets its own message back too, which is how it shows up in the sender's thread).
+ * - subscribe: realtime messages, participants with online presence, and the end of the room.
+ *   Returns a function that stops listening and marks this phone offline.
+ * - end: closes the room for both. Each phone saves the conversation to its own history.
+ * Only the room's participants may read or write it (row-level security).
+ */
+export interface RoomsApi {
+  create(accessToken: string, side: RoomSide): Promise<Room>;
+  join(accessToken: string, code: string, side: RoomSide): Promise<Room>;
+  messages(accessToken: string, roomId: string): Promise<RoomMessage[]>;
+  send(accessToken: string, roomId: string, message: NewRoomMessage): Promise<RoomMessage>;
+  subscribe(accessToken: string, roomId: string, events: RoomEvents): () => void;
+  end(accessToken: string, roomId: string): Promise<void>;
+}
+
+export const ROOM_CODE_LENGTH = 6;
+
+/** Keeps the digits of what was typed, up to six: "482 913" and "482-913" both give "482913". */
+export const normalizeRoomCode = (input: string) => input.replace(/\D/g, '').slice(0, ROOM_CODE_LENGTH);
+
+/** "482913" → "482 913", easier to read aloud. */
+export const formatRoomCode = (code: string) => (code.length > 3 ? `${code.slice(0, 3)} ${code.slice(3)}` : code);
