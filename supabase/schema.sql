@@ -289,3 +289,233 @@ grant select, insert on public.sign_events to authenticated;
 grant select, insert on public.account_events to authenticated;
 grant select, insert, update, delete on public.communication_sessions to authenticated;
 grant select, insert, update, delete on public.translation_records to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- SignSync Connect: two-phone conversation (src/services/api/rooms.ts). A room holds two people.
+-- Only they can read it (no admin policy, like history), and every write goes through the
+-- functions below, so the rules hold whatever the app sends.
+-- ---------------------------------------------------------------------------
+
+create table if not exists public.connect_rooms (
+  id          uuid primary key default gen_random_uuid(),
+  code        text not null,
+  created_by  uuid not null references auth.users (id) on delete cascade,
+  status      text not null default 'open' check (status in ('open', 'ended')),
+  created_at  timestamptz not null default now(),
+  ended_at    timestamptz
+);
+-- No two open rooms share a code; an ended room's code may be used again.
+create unique index if not exists connect_rooms_open_code_idx
+  on public.connect_rooms (code) where status = 'open';
+
+create table if not exists public.connect_members (
+  room_id    uuid not null references public.connect_rooms (id) on delete cascade,
+  user_id    uuid not null references auth.users (id) on delete cascade,
+  name       text not null,
+  side       text not null check (side in ('signer', 'speaker')),
+  joined_at  timestamptz not null default now(),
+  primary key (room_id, user_id)
+);
+
+-- A deleted message keeps its row with the words removed: Realtime can tell the other phone about
+-- an update to a protected row, but not reliably about a delete.
+create table if not exists public.connect_messages (
+  id             uuid primary key default gen_random_uuid(),
+  room_id        uuid not null references public.connect_rooms (id) on delete cascade,
+  sender_id      uuid not null references auth.users (id) on delete cascade,
+  sender_name    text not null,
+  side           text not null check (side in ('signer', 'speaker')),
+  input_mode     text not null check (input_mode in ('sign', 'speech', 'text')),
+  text_en        text not null default '',
+  text_ur        text not null default '',
+  sign_sequence  jsonb not null default '[]',
+  created_at     timestamptz not null default now(),
+  deleted_at     timestamptz
+);
+create index if not exists connect_messages_room_idx on public.connect_messages (room_id, created_at);
+
+-- True when the signed-in user is one of the room's two people. Runs with the owner's rights so
+-- the connect_members policy can ask it without calling itself.
+create or replace function public.is_room_member(p_room uuid)
+returns boolean
+language sql
+security definer
+set search_path = ''
+stable
+as $$
+  select exists (select 1 from public.connect_members where room_id = p_room and user_id = auth.uid());
+$$;
+
+alter table public.connect_rooms enable row level security;
+alter table public.connect_members enable row level security;
+alter table public.connect_messages enable row level security;
+
+drop policy if exists "connect_rooms: members read" on public.connect_rooms;
+create policy "connect_rooms: members read" on public.connect_rooms
+  for select to authenticated using (public.is_room_member(id));
+
+drop policy if exists "connect_members: members read" on public.connect_members;
+create policy "connect_members: members read" on public.connect_members
+  for select to authenticated using (public.is_room_member(room_id));
+
+drop policy if exists "connect_messages: members read" on public.connect_messages;
+create policy "connect_messages: members read" on public.connect_messages
+  for select to authenticated using (public.is_room_member(room_id));
+
+-- The functions raise 'unauthorized', 'room_not_found', 'room_full', 'room_ended' or
+-- 'not_sender'; the app turns these into its own error messages.
+create or replace function public.connect_create_room(p_side text)
+returns public.connect_rooms
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  uid uuid := auth.uid();
+  room public.connect_rooms;
+begin
+  if uid is null then raise exception 'unauthorized'; end if;
+  loop
+    begin
+      insert into public.connect_rooms (code, created_by)
+      values (floor(100000 + random() * 900000)::int::text, uid)
+      returning * into room;
+      exit;
+    exception when unique_violation then
+      -- Another open room has this code: draw again.
+      null;
+    end;
+  end loop;
+  insert into public.connect_members (room_id, user_id, name, side)
+  values (room.id, uid, (select name from public.profiles where id = uid), p_side);
+  return room;
+end;
+$$;
+
+create or replace function public.connect_join_room(p_code text, p_side text)
+returns public.connect_rooms
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  uid uuid := auth.uid();
+  room public.connect_rooms;
+begin
+  if uid is null then raise exception 'unauthorized'; end if;
+  -- The open room with this code if there is one, else the latest ended one. The row stays
+  -- locked until the join is done, so two people cannot both take the second place.
+  select * into room from public.connect_rooms
+   where code = p_code
+   order by (status = 'open') desc, created_at desc
+   limit 1
+     for update;
+  if not found then raise exception 'room_not_found'; end if;
+  if room.status = 'ended' then raise exception 'room_ended'; end if;
+  if public.is_room_member(room.id) then return room; end if;
+  if (select count(*) from public.connect_members where room_id = room.id) >= 2 then
+    raise exception 'room_full';
+  end if;
+  insert into public.connect_members (room_id, user_id, name, side)
+  values (room.id, uid, (select name from public.profiles where id = uid), p_side);
+  return room;
+end;
+$$;
+
+create or replace function public.connect_send_message(p_room uuid, p_message jsonb)
+returns public.connect_messages
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  member public.connect_members;
+  message public.connect_messages;
+  room_status text;
+begin
+  select * into member from public.connect_members where room_id = p_room and user_id = auth.uid();
+  if not found then raise exception 'room_not_found'; end if;
+  select status into room_status from public.connect_rooms where id = p_room for share;
+  if room_status = 'ended' then raise exception 'room_ended'; end if;
+  insert into public.connect_messages
+    (room_id, sender_id, sender_name, side, input_mode, text_en, text_ur, sign_sequence)
+  values (
+    p_room,
+    member.user_id,
+    member.name,
+    member.side,
+    p_message ->> 'inputMode',
+    coalesce(p_message ->> 'textEn', ''),
+    coalesce(p_message ->> 'textUr', ''),
+    coalesce(p_message -> 'signSequence', '[]'::jsonb)
+  )
+  returning * into message;
+  return message;
+end;
+$$;
+
+create or replace function public.connect_delete_message(p_room uuid, p_message uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  sender uuid;
+  room_status text;
+begin
+  if not public.is_room_member(p_room) then raise exception 'room_not_found'; end if;
+  select status into room_status from public.connect_rooms where id = p_room for share;
+  if room_status = 'ended' then raise exception 'room_ended'; end if;
+  select sender_id into sender from public.connect_messages
+   where id = p_message and room_id = p_room and deleted_at is null;
+  if not found then return; end if;
+  if sender <> auth.uid() then raise exception 'not_sender'; end if;
+  update public.connect_messages
+     set deleted_at = now(), text_en = '', text_ur = '', sign_sequence = '[]'
+   where id = p_message;
+end;
+$$;
+
+create or replace function public.connect_end_room(p_room uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.is_room_member(p_room) then raise exception 'room_not_found'; end if;
+  update public.connect_rooms set status = 'ended', ended_at = now()
+   where id = p_room and status = 'open';
+end;
+$$;
+
+revoke all on function public.is_room_member(uuid) from public;
+revoke all on function public.connect_create_room(text) from public;
+revoke all on function public.connect_join_room(text, text) from public;
+revoke all on function public.connect_send_message(uuid, jsonb) from public;
+revoke all on function public.connect_delete_message(uuid, uuid) from public;
+revoke all on function public.connect_end_room(uuid) from public;
+grant execute on function public.is_room_member(uuid) to authenticated;
+grant execute on function public.connect_create_room(text) to authenticated;
+grant execute on function public.connect_join_room(text, text) to authenticated;
+grant execute on function public.connect_send_message(uuid, jsonb) to authenticated;
+grant execute on function public.connect_delete_message(uuid, uuid) to authenticated;
+grant execute on function public.connect_end_room(uuid) to authenticated;
+grant select on public.connect_rooms, public.connect_members, public.connect_messages to authenticated;
+
+-- Realtime: changes to these tables reach the phones that are allowed to read them.
+do $$
+declare
+  t text;
+begin
+  foreach t in array array['connect_rooms', 'connect_members', 'connect_messages'] loop
+    if not exists (
+      select 1 from pg_publication_tables
+       where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t
+    ) then
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    end if;
+  end loop;
+end;
+$$;
