@@ -519,3 +519,184 @@ begin
   end loop;
 end;
 $$;
+
+-- ---------------------------------------------------------------------------
+-- SignSync Connect invites: ask someone into your room without sending them the code. An invite
+-- shows inside their app. Nothing here tells the sender whether an email has an account.
+-- ---------------------------------------------------------------------------
+
+create table if not exists public.connect_invites (
+  id          uuid primary key default gen_random_uuid(),
+  room_id     uuid not null references public.connect_rooms (id) on delete cascade,
+  from_user   uuid not null references auth.users (id) on delete cascade,
+  from_name   text not null,
+  from_side   text not null check (from_side in ('signer', 'speaker')),
+  to_user     uuid not null references auth.users (id) on delete cascade,
+  status      text not null default 'pending' check (status in ('pending', 'accepted', 'declined')),
+  created_at  timestamptz not null default now(),
+  unique (room_id, to_user)
+);
+create index if not exists connect_invites_to_idx on public.connect_invites (to_user, status);
+
+alter table public.connect_invites enable row level security;
+
+drop policy if exists "connect_invites: sent to me" on public.connect_invites;
+create policy "connect_invites: sent to me" on public.connect_invites
+  for select to authenticated using (to_user = auth.uid());
+
+-- The people this user has shared a room with, latest first.
+create or replace function public.connect_recent_partners()
+returns table (user_id uuid, name text)
+language sql
+security definer
+set search_path = ''
+stable
+as $$
+  select other.user_id, p.name
+    from public.connect_members mine
+    join public.connect_members other on other.room_id = mine.room_id and other.user_id <> mine.user_id
+    join public.profiles p on p.id = other.user_id
+   where mine.user_id = auth.uid()
+   group by other.user_id, p.name
+   order by max(other.joined_at) desc
+   limit 10;
+$$;
+
+-- Used by the two invite functions below only; no one can call it directly.
+create or replace function public.connect_add_invite(p_room uuid, p_to uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  member public.connect_members;
+  room_status text;
+begin
+  select * into member from public.connect_members where room_id = p_room and user_id = auth.uid();
+  if not found then raise exception 'room_not_found'; end if;
+  select status into room_status from public.connect_rooms where id = p_room;
+  if room_status = 'ended' then raise exception 'room_ended'; end if;
+  -- No account, yourself, or someone already in the room: nothing to send, and no error.
+  if p_to is null or p_to = auth.uid()
+     or exists (select 1 from public.connect_members where room_id = p_room and user_id = p_to) then
+    return;
+  end if;
+  insert into public.connect_invites (room_id, from_user, from_name, from_side, to_user)
+  values (p_room, member.user_id, member.name, member.side, p_to)
+  on conflict (room_id, to_user) do update
+    set from_user = excluded.from_user, from_name = excluded.from_name,
+        from_side = excluded.from_side, status = 'pending', created_at = now();
+end;
+$$;
+
+-- The email is looked up in auth.users: unlike the profile copy, a user cannot set it to
+-- someone else's address and receive their invites.
+create or replace function public.connect_invite_email(p_room uuid, p_email text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform public.connect_add_invite(
+    p_room,
+    (select u.id from auth.users u join public.profiles p on p.id = u.id
+      where lower(u.email) = lower(trim(p_email)) and p.role <> 'admin' limit 1)
+  );
+end;
+$$;
+
+create or replace function public.connect_invite_user(p_room uuid, p_user uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not exists (select 1 from public.connect_recent_partners() r where r.user_id = p_user) then
+    raise exception 'room_not_found';
+  end if;
+  perform public.connect_add_invite(p_room, p_user);
+end;
+$$;
+
+-- Invites still waiting for an answer, to rooms that are open and have a free place. A function
+-- because the invited person cannot read the room until they join it.
+create or replace function public.connect_my_invites()
+returns table (id uuid, from_name text, from_side text, created_at timestamptz)
+language sql
+security definer
+set search_path = ''
+stable
+as $$
+  select i.id, i.from_name, i.from_side, i.created_at
+    from public.connect_invites i
+    join public.connect_rooms r on r.id = i.room_id
+   where i.to_user = auth.uid() and i.status = 'pending' and r.status = 'open'
+     and (select count(*) from public.connect_members m where m.room_id = i.room_id) < 2
+   order by i.created_at desc;
+$$;
+
+create or replace function public.connect_accept_invite(p_invite uuid, p_side text)
+returns public.connect_rooms
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  invite public.connect_invites;
+  room public.connect_rooms;
+begin
+  select * into invite from public.connect_invites where id = p_invite and to_user = auth.uid();
+  if not found then raise exception 'room_not_found'; end if;
+  -- Joining by the code applies the same rules (ended, full) and holds the same lock.
+  select * into room from public.connect_rooms where id = invite.room_id for update;
+  if room.status = 'ended' then raise exception 'room_ended'; end if;
+  if not public.is_room_member(room.id) then
+    if (select count(*) from public.connect_members where room_id = room.id) >= 2 then
+      raise exception 'room_full';
+    end if;
+    insert into public.connect_members (room_id, user_id, name, side)
+    values (room.id, auth.uid(), (select name from public.profiles where id = auth.uid()), p_side);
+  end if;
+  update public.connect_invites set status = 'accepted' where id = p_invite;
+  return room;
+end;
+$$;
+
+create or replace function public.connect_decline_invite(p_invite uuid)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  update public.connect_invites set status = 'declined' where id = p_invite and to_user = auth.uid();
+$$;
+
+-- Newer and older projects differ in what new functions get by default, so anon is named too.
+revoke all on function public.connect_recent_partners() from public, anon;
+revoke all on function public.connect_add_invite(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.connect_invite_email(uuid, text) from public, anon;
+revoke all on function public.connect_invite_user(uuid, uuid) from public, anon;
+revoke all on function public.connect_my_invites() from public, anon;
+revoke all on function public.connect_accept_invite(uuid, text) from public, anon;
+revoke all on function public.connect_decline_invite(uuid) from public, anon;
+grant execute on function public.connect_recent_partners() to authenticated;
+grant execute on function public.connect_invite_email(uuid, text) to authenticated;
+grant execute on function public.connect_invite_user(uuid, uuid) to authenticated;
+grant execute on function public.connect_my_invites() to authenticated;
+grant execute on function public.connect_accept_invite(uuid, text) to authenticated;
+grant execute on function public.connect_decline_invite(uuid) to authenticated;
+grant select on public.connect_invites to authenticated;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+     where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'connect_invites'
+  ) then
+    alter publication supabase_realtime add table public.connect_invites;
+  end if;
+end;
+$$;
