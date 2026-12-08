@@ -9,7 +9,7 @@ import { HeaderBar } from '../../components/preview/HeaderBar';
 import { useAuth } from '../../context/AuthContext';
 import { useFeedback } from '../../context/FeedbackContext';
 import { apiErrorText, useI18n } from '../../i18n';
-import { api, normalizeRoomCode, Room, ROOM_CODE_LENGTH, RoomSide } from '../../services/api';
+import { api, ApiError, normalizeRoomCode, Room, ROOM_CODE_LENGTH, RoomSide } from '../../services/api';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'RoomLobby'>;
 
@@ -58,7 +58,8 @@ export default function RoomLobbyScreen({ navigation }: Props) {
     try {
       open(await api.rooms.join(accessToken, clean, side));
     } catch (e) {
-      setError(apiErrorText(e, t));
+      // The general "not found" text speaks of an item, which means nothing when typing a code.
+      setError(e instanceof ApiError && e.code === 'not_found' ? t('room.codeUnknown') : apiErrorText(e, t));
       haptic('error');
     } finally {
       setBusy(null);

@@ -653,6 +653,7 @@ export const ur: Record<StringKey, string> = {
   'room.joinHint': 'دوسرے فون پر دکھایا گیا کوڈ لکھیں۔',
   'room.codeLabel': 'روم کوڈ',
   'room.codeShort': 'روم کوڈ کے پورے 6 ہندسے لکھیں۔',
+  'room.codeUnknown': 'اس کوڈ کا کوئی روم نہیں ہے۔ دوسرے فون پر کوڈ دیکھیں۔',
   'room.join': 'شامل ہوں',
   'room.chatTitle': 'روم {code}',
   'room.shareHint': 'دوسرے فون پر: گفتگو کھولیں، SignSync Connect دبائیں، "روم میں شامل ہوں" چنیں اور یہ کوڈ لکھیں۔',

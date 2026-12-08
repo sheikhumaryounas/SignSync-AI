@@ -651,6 +651,7 @@ export const en = {
   'room.joinHint': 'Type the code shown on the other phone.',
   'room.codeLabel': 'Room code',
   'room.codeShort': 'Enter all 6 digits of the room code.',
+  'room.codeUnknown': 'No room has this code. Check the code on the other phone.',
   'room.join': 'Join',
   'room.chatTitle': 'Room {code}',
   'room.shareHint': 'On the other phone: open Conversation, tap SignSync Connect, choose Join a room and type this code.',
