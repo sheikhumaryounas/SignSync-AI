@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { palette, spacing, useDirection, themedStyles } from '../../theme';
@@ -11,6 +11,8 @@ import { useFeedback } from '../../context/FeedbackContext';
 import { apiErrorText, useI18n } from '../../i18n';
 import { api, ApiError, formatRoomCode, normalizeRoomCode, OpenRoom, Room, ROOM_CODE_LENGTH, RoomSide } from '../../services/api';
 import { saveEndedRooms } from '../../services/rooms/unsavedRooms';
+import { useInvites } from '../../services/rooms/useInvites';
+import { QrScannerModal } from '../../components/preview/QrScannerModal';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'RoomLobby'>;
 
@@ -27,6 +29,8 @@ export default function RoomLobbyScreen({ navigation }: Props) {
   const [error, setError] = useState<string | null>(null);
 
   const [openRooms, setOpenRooms] = useState<OpenRoom[]>([]);
+  const { invites, accept, decline } = useInvites();
+  const [scanning, setScanning] = useState(false);
 
   // Rooms left open can be continued; ones the other person ended meanwhile go to History.
   useEffect(() => {
@@ -74,9 +78,9 @@ export default function RoomLobbyScreen({ navigation }: Props) {
     }
   };
 
-  const join = async () => {
+  const join = async (typed: string = code) => {
     if (!accessToken || busy) return;
-    const clean = normalizeRoomCode(code);
+    const clean = normalizeRoomCode(typed);
     if (clean.length !== ROOM_CODE_LENGTH) {
       setError(t('room.codeShort'));
       haptic('warning');
@@ -106,6 +110,28 @@ export default function RoomLobbyScreen({ navigation }: Props) {
           <AppText variant="body" color={palette.ink2}>
             {t('room.intro')}
           </AppText>
+
+          {invites.length > 0 ? (
+            <View style={styles.group}>
+              <SectionLabel label={t('room.invitesTitle')} />
+              {invites.map((invite) => (
+                <Card key={invite.id} style={styles.card}>
+                  <AppText variant="heading">{t('room.incomingTitle', { name: invite.fromName })}</AppText>
+                  <Button
+                    title={t('room.join')}
+                    variant="teal"
+                    disabled={busy !== null}
+                    onPress={() =>
+                      accept(invite)
+                        .then(({ room, side: as }) => open(room, as))
+                        .catch((e) => setError(apiErrorText(e, t)))
+                    }
+                  />
+                  <Button title={t('room.decline')} variant="ghost" onPress={() => decline(invite).catch((e) => setError(apiErrorText(e, t)))} />
+                </Card>
+              ))}
+            </View>
+          ) : null}
 
           {openRooms.length > 0 ? (
             <View style={styles.group}>
@@ -177,15 +203,28 @@ export default function RoomLobbyScreen({ navigation }: Props) {
               keyboardType="number-pad"
               maxLength={7}
               returnKeyType="go"
-              onSubmitEditing={join}
+              onSubmitEditing={() => join()}
               accessibilityLabel={t('room.codeLabel')}
             />
-            <Button title={t('room.join')} loading={busy === 'join'} disabled={busy !== null} onPress={join} />
+            <Button title={t('room.join')} loading={busy === 'join'} disabled={busy !== null} onPress={() => join()} />
+            {/* A browser camera cannot be relied on to read QR codes. */}
+            {Platform.OS === 'web' ? null : (
+              <Button title={t('room.scan')} icon="qr-code-outline" variant="ghost" disabled={busy !== null} onPress={() => setScanning(true)} />
+            )}
           </Card>
 
           {error ? <Notice tone="error" message={error} /> : null}
         </ScrollView>
       </KeyboardAvoidingView>
+      <QrScannerModal
+        visible={scanning}
+        onClose={() => setScanning(false)}
+        onCode={(scanned) => {
+          setScanning(false);
+          setCode(scanned);
+          join(scanned);
+        }}
+      />
     </SafeAreaView>
   );
 }

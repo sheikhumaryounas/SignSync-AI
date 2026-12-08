@@ -13,8 +13,8 @@ interface ConfirmDialogProps {
   cancelLabel: string;
   destructive?: boolean;
   busy?: boolean;
-  /** A third, harmless choice shown above the other two. */
-  extra?: { label: string; onPress: () => void };
+  /** A third choice shown above the other two. quiet: not the one to draw the eye to. */
+  extra?: { label: string; onPress: () => void; quiet?: boolean };
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -67,7 +67,7 @@ export function ConfirmDialog({
               </AppText>
             ) : null}
           </View>
-          {extra ? <Button title={extra.label} variant="teal" disabled={busy} onPress={extra.onPress} /> : null}
+          {extra ? <Button title={extra.label} variant={extra.quiet ? 'ghost' : 'teal'} disabled={busy} onPress={extra.onPress} /> : null}
           <View style={[styles.actions, row]}>
             <Button title={cancelLabel} variant="ghost" onPress={onCancel} style={styles.action} />
             <Button

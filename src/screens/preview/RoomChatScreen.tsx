@@ -7,7 +7,6 @@ import { RootStackParamList, SignVocabularyItem } from '../../types';
 import {
   AppText,
   Button,
-  Card,
   ConfirmDialog,
   FadeIn,
   IconButton,
@@ -18,6 +17,7 @@ import { HeaderBar } from '../../components/preview/HeaderBar';
 import { ChatBubble, spokenText } from '../../components/preview/ChatBubble';
 import { SignAvatarComponent } from '../../components/preview/SignAvatarComponent';
 import { SignCameraSheet } from '../../components/preview/SignCameraSheet';
+import { RoomInviteCard } from '../../components/preview/RoomInviteCard';
 import { useAuth } from '../../context/AuthContext';
 import { useFeedback } from '../../context/FeedbackContext';
 import { usePreview } from '../../context/PreviewContext';
@@ -310,7 +310,7 @@ export default function RoomChatScreen({ navigation, route }: Props) {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           onContentSizeChange={() => {
-            if (view === 'chat') scroller.current?.scrollToEnd({ animated: true });
+            if (view === 'chat' && messages.length > 0) scroller.current?.scrollToEnd({ animated: true });
           }}
         >
           {connection === 'offline' && !ended ? <Notice tone="warning" message={t('room.reconnecting')} /> : null}
@@ -318,17 +318,9 @@ export default function RoomChatScreen({ navigation, route }: Props) {
           {/* Until the other phone joins, the code is the main thing on screen. */}
           {!partner && !ended && view === 'chat' ? (
             <FadeIn>
-              <Card style={styles.codeCard}>
-                <AppText variant="label" align="center" color={palette.ink2}>
-                  {t('room.codeLabel')}
-                </AppText>
-                <AppText variant="display" align="center" style={styles.code} accessibilityLabel={code.split('').join(' ')} selectable>
-                  {formatRoomCode(code)}
-                </AppText>
-                <AppText variant="bodySm" align="center" color={palette.ink2}>
-                  {t('room.shareHint')}
-                </AppText>
-              </Card>
+              <View style={styles.invite}>
+                <RoomInviteCard roomId={roomId} code={code} />
+              </View>
             </FadeIn>
           ) : null}
 
@@ -474,8 +466,7 @@ const styles = themedStyles(() => ({
   // Without the view switch above it, the thread needs its own space under the status line.
   listTop: { paddingTop: spacing.md },
   list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md, gap: spacing.md },
-  codeCard: { gap: spacing.sm, alignItems: 'center', paddingVertical: spacing.xl },
-  code: { fontSize: 40, lineHeight: 48, letterSpacing: 4, fontVariant: ['tabular-nums'] },
+  invite: { gap: spacing.md },
   composer: {
     backgroundColor: palette.surface,
     paddingHorizontal: spacing.lg,

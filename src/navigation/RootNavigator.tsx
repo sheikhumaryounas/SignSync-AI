@@ -12,6 +12,7 @@ import VoiceSignScreen from '../screens/preview/VoiceSignScreen';
 import TextToSignScreen from '../screens/preview/TextToSignScreen';
 import RoomLobbyScreen from '../screens/preview/RoomLobbyScreen';
 import RoomChatScreen from '../screens/preview/RoomChatScreen';
+import { IncomingInvite } from '../components/preview/IncomingInvite';
 import PreferencesScreen from '../screens/user/PreferencesScreen';
 import SessionDetailScreen from '../screens/user/SessionDetailScreen';
 import EditProfileScreen from '../screens/user/EditProfileScreen';
@@ -28,6 +29,7 @@ export default function RootNavigator() {
   const { status, user } = useAuth();
 
   return (
+    <>
     <Stack.Navigator screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
       {status !== 'signedIn' || !user ? (
         <Stack.Group>
@@ -63,5 +65,7 @@ export default function RootNavigator() {
         </Stack.Group>
       )}
     </Stack.Navigator>
+    {status === 'signedIn' && user && user.role !== 'admin' ? <IncomingInvite key={user.id} /> : null}
+    </>
   );
 }

@@ -146,6 +146,11 @@ History the next time it opens SignSync Connect.
 - Only the room's two people can read it. Administrators can't.
 - Messages stay in `connect_messages`. A deleted message keeps its row with the words removed.
 
+While a room waits for its second person it shows a **QR code** (for someone standing next to you;
+**Scan QR code** under Join a room, phones only) and **invites** by email or from people you have talked
+with. An invite appears inside the other person's app, when it is open or the next time they open it.
+No email or push notification is sent.
+
 Without `.env`, rooms use a mock that only connects two tabs of the same browser (`npm run web`).
 
 ## Code layout
