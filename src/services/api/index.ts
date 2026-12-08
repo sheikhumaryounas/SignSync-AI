@@ -77,7 +77,7 @@ export const api: {
   settings: guarded(mockSettings),
   userActivity: guarded(usingSupabase ? supabaseActivity : mockActivity),
   // subscribe returns its stop function straight away, so it stays outside the async guard.
-  rooms: { ...guarded(rooms), subscribe: rooms.subscribe },
+  rooms: { ...guarded(rooms), subscribe: rooms.subscribe, watchInvites: rooms.watchInvites },
 };
 
 export * from './types';
@@ -85,5 +85,5 @@ export { suggestEmail, validateEmail, validatePassword, validateName, validatePh
 export type { ValidationCode } from './auth';
 export { hasFeedbackChannel, defaultSettingsFor, sameSettings } from './preferences';
 export { HISTORY_PAGE_SIZE } from './history';
-export { formatRoomCode, normalizeRoomCode, ROOM_CODE_LENGTH } from './rooms';
+export { codeFromQr, formatRoomCode, normalizeRoomCode, ROOM_CODE_LENGTH, roomQrText } from './rooms';
 export { DEFAULT_MIN_CONFIDENCE, findDuplicate, LATENCY_BUDGET_MS, MIN_CONFIDENCE_RANGE, SAMPLE_MAX_BYTES, SAMPLE_MIME } from './admin';

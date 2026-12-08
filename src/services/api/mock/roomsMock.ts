@@ -3,10 +3,13 @@
 // talk to each other. On a phone there is no channel: a room only ever has this phone in it, and
 // a code from another phone is not found. With .env set, ../supabase/roomsSupabase.ts is used instead.
 import { RoomsApi } from '../rooms';
-import { ApiError, NewRoomMessage, Room, RoomEvents, RoomMessage, RoomParticipant, RoomSide } from '../types';
-import { delay, newId, readJson, userIdFromToken, writeJson } from './store';
+import { ApiError, NewRoomMessage, Room, RoomEvents, RoomInvite, RoomMessage, RoomParticipant, RoomSide } from '../types';
+import { ACCOUNTS_KEY, delay, newId, readJson, userIdFromToken, writeJson } from './store';
 
 const ROOMS_KEY = 'signsync.mock.rooms.v1';
+const INVITES_KEY = 'signsync.mock.invites.v1';
+
+type StoredInvite = RoomInvite & { roomId: string; toUser: string };
 
 interface StoredMember {
   userId: string;
@@ -26,7 +29,8 @@ type BusEvent =
   | { type: 'members'; roomId: string }
   | { type: 'online'; roomId: string; userId: string; online: boolean }
   | { type: 'who'; roomId: string }
-  | { type: 'ended'; roomId: string };
+  | { type: 'ended'; roomId: string }
+  | { type: 'invite'; roomId: string };
 
 // ---------- event bus: this tab's listeners, plus other tabs when the browser has a channel ----------
 
@@ -82,6 +86,21 @@ function newCode(taken: Set<string>): string {
     if (!taken.has(code)) return code;
   }
 }
+
+const readInvites = async () => (await readJson<StoredInvite[]>(INVITES_KEY)) ?? [];
+
+async function addInvite(fromId: string, roomId: string, toUser: string | undefined): Promise<void> {
+  const stored = await roomFor(fromId, roomId);
+  if (stored.room.status === 'ended') throw new ApiError('room_ended', 'This conversation has ended.');
+  if (!toUser || stored.members.some((m) => m.userId === toUser)) return;
+  const me = stored.members.find((m) => m.userId === fromId)!;
+  const others = (await readInvites()).filter((i) => !(i.roomId === roomId && i.toUser === toUser));
+  const invite = { id: newId('inv'), roomId, toUser, fromName: me.name, fromSide: me.side, createdAt: new Date().toISOString() };
+  await writeJson(INVITES_KEY, [invite, ...others]);
+  emit({ type: 'invite', roomId });
+}
+
+const removeInvite = async (id: string) => writeJson(INVITES_KEY, (await readInvites()).filter((i) => i.id !== id));
 
 /** `nameOf` asks the active auth adapter for the signed-in user's name. */
 export function createMockRooms(lookUpName: (accessToken: string) => Promise<string>): RoomsApi {
@@ -245,6 +264,62 @@ export function createMockRooms(lookUpName: (accessToken: string) => Promise<str
           window.removeEventListener('pagehide', onPageHide);
         }
         goOffline();
+      };
+    },
+
+    async recentPartners(accessToken) {
+      const userId = userIdFromToken(accessToken);
+      const partners = new Map<string, string>();
+      Object.values(await readRooms())
+        .filter((r) => r.members.some((m) => m.userId === userId))
+        .sort((a, b) => b.room.createdAt.localeCompare(a.room.createdAt))
+        .forEach((r) => r.members.forEach((m) => m.userId !== userId && partners.set(m.userId, m.name)));
+      return [...partners].slice(0, 10).map(([id, name]) => ({ userId: id, name }));
+    },
+
+    async inviteUser(accessToken, roomId, toUser) {
+      await addInvite(userIdFromToken(accessToken), roomId, toUser);
+    },
+
+    async inviteEmail(accessToken, roomId, email) {
+      const userId = userIdFromToken(accessToken);
+      const accounts = (await readJson<Record<string, { user: { id: string; email: string } }>>(ACCOUNTS_KEY)) ?? {};
+      const found = Object.values(accounts).find((a) => a.user.email.toLowerCase() === email.trim().toLowerCase());
+      await addInvite(userId, roomId, found && found.user.id !== userId ? found.user.id : undefined);
+    },
+
+    async invites(accessToken) {
+      const userId = userIdFromToken(accessToken);
+      const rooms = await readRooms();
+      return (await readInvites()).filter((i) => {
+        const stored = rooms[i.roomId];
+        return i.toUser === userId && stored?.room.status === 'open' && stored.members.length < 2;
+      });
+    },
+
+    async acceptInvite(accessToken, inviteId, side) {
+      const userId = userIdFromToken(accessToken);
+      const invite = (await readInvites()).find((i) => i.id === inviteId && i.toUser === userId);
+      if (!invite) throw new ApiError('not_found', 'This conversation no longer exists.');
+      const stored = (await readRooms())[invite.roomId];
+      if (!stored) throw new ApiError('not_found', 'This conversation no longer exists.');
+      const room = await this.join(accessToken, stored.room.code, side);
+      await removeInvite(inviteId);
+      return room;
+    },
+
+    async declineInvite(accessToken, inviteId) {
+      userIdFromToken(accessToken);
+      await removeInvite(inviteId);
+    },
+
+    watchInvites(_accessToken, onChange) {
+      const listener = (e: BusEvent) => {
+        if (e.type === 'invite') onChange();
+      };
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
       };
     },
 

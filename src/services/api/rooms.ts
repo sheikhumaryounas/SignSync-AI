@@ -1,4 +1,4 @@
-import { NewRoomMessage, OpenRoom, Room, RoomEvents, RoomMessage, RoomSide } from './types';
+import { NewRoomMessage, OpenRoom, Room, RoomEvents, RoomInvite, RoomPartner, RoomMessage, RoomSide } from './types';
 
 /**
  * SignSync Connect: two-phone conversation (SRS extension: each person talks from their own phone).
@@ -22,6 +22,11 @@ import { NewRoomMessage, OpenRoom, Room, RoomEvents, RoomMessage, RoomSide } fro
  *   Returns a function that stops listening and marks this phone offline.
  * - end: closes the room for both. Each phone saves the conversation to its own history; one that
  *   was away then saves it on its next visit to the lobby (services/rooms/unsavedRooms.ts).
+ * Invites, for reaching someone without sending the code:
+ * - inviteEmail / inviteUser: asks one person into the caller's open room. An email with no account
+ *   succeeds silently, so the app never reveals who is registered. inviteUser is for recent partners.
+ * - invites: the caller's unanswered invites to rooms still open with a free place.
+ * - watchInvites: calls back when an invite arrives or changes; returns a function that stops it.
  * Only the room's participants may read or write it (row-level security).
  */
 export interface RoomsApi {
@@ -33,9 +38,21 @@ export interface RoomsApi {
   deleteMessage(accessToken: string, roomId: string, messageId: string): Promise<void>;
   subscribe(accessToken: string, roomId: string, events: RoomEvents): () => void;
   end(accessToken: string, roomId: string): Promise<void>;
+  recentPartners(accessToken: string): Promise<RoomPartner[]>;
+  inviteUser(accessToken: string, roomId: string, userId: string): Promise<void>;
+  inviteEmail(accessToken: string, roomId: string, email: string): Promise<void>;
+  invites(accessToken: string): Promise<RoomInvite[]>;
+  acceptInvite(accessToken: string, inviteId: string, side: RoomSide): Promise<Room>;
+  declineInvite(accessToken: string, inviteId: string): Promise<void>;
+  watchInvites(accessToken: string, onChange: () => void): () => void;
 }
 
 export const ROOM_CODE_LENGTH = 6;
+
+/** What a room's QR code holds. */
+export const roomQrText = (code: string) => `signsync:join:${code}`;
+/** The room code in a scanned QR, or null when it is some other QR code. */
+export const codeFromQr = (text: string) => /^signsync:join:(\d{6})$/.exec(text.trim())?.[1] ?? null;
 
 /** Keeps the digits of what was typed, up to six: "482 913" and "482-913" both give "482913". */
 export const normalizeRoomCode = (input: string) => input.replace(/\D/g, '').slice(0, ROOM_CODE_LENGTH);

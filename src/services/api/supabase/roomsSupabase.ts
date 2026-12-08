@@ -254,4 +254,55 @@ export const supabaseRooms: RoomsApi = {
   async end(_token, roomId) {
     await call('connect_end_room', { p_room: roomId });
   },
+
+  async recentPartners() {
+    const rows = await call<{ user_id: string; name: string }[] | null>('connect_recent_partners', {});
+    return (rows ?? []).map((r) => ({ userId: r.user_id, name: r.name }));
+  },
+
+  async inviteUser(_token, roomId, userId) {
+    await call('connect_invite_user', { p_room: roomId, p_user: userId });
+  },
+
+  async inviteEmail(_token, roomId, email) {
+    await call('connect_invite_email', { p_room: roomId, p_email: email });
+  },
+
+  async invites() {
+    const rows = await call<{ id: string; from_name: string; from_side: RoomSide; created_at: string }[] | null>('connect_my_invites', {});
+    return (rows ?? []).map((r) => ({ id: r.id, fromName: r.from_name, fromSide: r.from_side, createdAt: r.created_at }));
+  },
+
+  async acceptInvite(_token, inviteId, side) {
+    return toRoom(await call<RoomRow>('connect_accept_invite', { p_invite: inviteId, p_side: side }));
+  },
+
+  async declineInvite(_token, inviteId) {
+    await call('connect_decline_invite', { p_invite: inviteId });
+  },
+
+  watchInvites(_token, onChange) {
+    const client = db();
+    let channel: RealtimeChannel | null = null;
+    let closed = false;
+    const start = async () => {
+      const me = (await requireSession()).user.id;
+      if (closed) return;
+      const mine = { schema: 'public', table: 'connect_invites', filter: `to_user=eq.${me}` };
+      // A new name each time, so a channel that is still closing is never reused.
+      channel = client
+        .channel(`invites:${me}:${Date.now()}`)
+        .on('postgres_changes', { event: 'INSERT', ...mine }, onChange)
+        .on('postgres_changes', { event: 'UPDATE', ...mine }, onChange);
+      channel.subscribe((status) => {
+        // Also catches invites sent while this phone was not connected.
+        if (status === 'SUBSCRIBED') onChange();
+      });
+    };
+    start().catch(() => undefined);
+    return () => {
+      closed = true;
+      if (channel) client.removeChannel(channel);
+    };
+  },
 };

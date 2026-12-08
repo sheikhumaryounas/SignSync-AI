@@ -130,6 +130,20 @@ export interface OpenRoom {
   partnerName?: string;
 }
 
+/** Someone asking this user into their room. */
+export interface RoomInvite {
+  id: string;
+  fromName: string;
+  fromSide: RoomSide;
+  createdAt: string;
+}
+
+/** Someone this user has shared a room with before. */
+export interface RoomPartner {
+  userId: string;
+  name: string;
+}
+
 export interface RoomParticipant {
   userId: string;
   name: string;
