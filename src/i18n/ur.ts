@@ -633,6 +633,9 @@ export const ur: Record<StringKey, string> = {
   'chat.messagesTab': 'پیغامات',
   'chat.emptyTitle': 'ابھی کوئی پیغام نہیں',
   'chat.emptyMsg': 'کیمرے سے اشارہ کرنے کے لیے نیچے ہاتھ دبائیں، یا پیغام لکھنے یا بولنے کے لیے کان دبائیں۔',
+  'chat.deleteMessage': 'پیغام حذف کریں',
+  'chat.deleteTitle': 'یہ پیغام حذف کریں؟',
+  'chat.deleteBody': 'یہ اس گفتگو سے ہٹ جائے گا اور ہسٹری میں محفوظ نہیں ہوگا۔',
   'chat.showGuide': 'اشارہ رہنما میں دکھائیں',
 
   'room.connect': 'SignSync Connect: دو فونز سے بات کریں',
@@ -663,6 +666,7 @@ export const ur: Record<StringKey, string> = {
   'room.youSpeak': 'آپ بول رہے ہیں',
   'room.you': 'آپ',
   'room.otherPerson': 'دوسرا شخص',
+  'room.deleteBody': 'یہ دونوں فونز سے ہٹ جائے گا اور ہسٹری میں محفوظ نہیں ہوگا۔',
   'room.end': 'ختم کریں',
   'room.endTitle': 'یہ گفتگو ختم کریں؟',
   'room.endMessage': 'یہ دونوں فونز پر ختم ہو جائے گی اور آپ کی ہسٹری میں محفوظ ہو جائے گی۔',

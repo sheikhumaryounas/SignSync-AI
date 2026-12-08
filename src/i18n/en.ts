@@ -631,6 +631,9 @@ export const en = {
   'chat.messagesTab': 'Messages',
   'chat.emptyTitle': 'No messages yet',
   'chat.emptyMsg': 'Tap the hand below to sign with the camera, or the ear to type or speak a message.',
+  'chat.deleteMessage': 'Delete message',
+  'chat.deleteTitle': 'Delete this message?',
+  'chat.deleteBody': 'It is removed from this conversation and is not saved to history.',
   'chat.showGuide': 'Show in sign guide',
 
   'room.connect': 'SignSync Connect: talk from two phones',
@@ -661,6 +664,7 @@ export const en = {
   'room.youSpeak': 'You’re speaking',
   'room.you': 'You',
   'room.otherPerson': 'the other person',
+  'room.deleteBody': 'It is removed from both phones and is not saved to history.',
   'room.end': 'End',
   'room.endTitle': 'End this conversation?',
   'room.endMessage': 'It ends on both phones and is saved to your history.',

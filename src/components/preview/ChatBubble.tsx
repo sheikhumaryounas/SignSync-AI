@@ -19,10 +19,14 @@ interface ChatBubbleProps {
   outputLanguage: OutputLanguage;
   /** One small icon in the bubble's top line, such as "Speak aloud". Kept quiet so a long thread is not a wall of buttons. */
   action?: { icon: IconName; label: string; onPress: () => void };
+  /** Touch and hold the message, as in other chat apps, e.g. to delete it. */
+  onLongPress?: () => void;
+  /** What touch and hold does, for screen readers (they get it as an action). */
+  longPressLabel?: string;
 }
 
 // One message in a conversation thread. Each new one slides up into the thread.
-export function ChatBubble({ signer, align, label, textEn, textUr, at, outputLanguage, action }: ChatBubbleProps) {
+export function ChatBubble({ signer, align, label, textEn, textUr, at, outputLanguage, action, onLongPress, longPressLabel }: ChatBubbleProps) {
   const { lang } = useI18n();
   const { row, start, end, isRTL } = useDirection();
   const lines = linesFor(outputLanguage, textEn, textUr);
@@ -34,12 +38,19 @@ export function ChatBubble({ signer, align, label, textEn, textUr, at, outputLan
 
   return (
     <FadeIn offset={14}>
-      <View
-        style={[
+      <Pressable
+        onLongPress={onLongPress}
+        delayLongPress={350}
+        accessibilityActions={onLongPress && longPressLabel ? [{ name: 'longpress', label: longPressLabel }] : undefined}
+        onAccessibilityAction={(e) => {
+          if (e.nativeEvent.actionName === 'longpress') onLongPress?.();
+        }}
+        style={({ pressed }) => [
           styles.bubble,
           signer ? styles.signerBubble : styles.speakerBubble,
           { alignSelf: atStart ? start : end },
           atStart !== isRTL ? styles.tailLeft : styles.tailRight,
+          pressed ? styles.held : null,
         ]}
       >
         <View style={[styles.head, row]}>
@@ -64,7 +75,7 @@ export function ChatBubble({ signer, align, label, textEn, textUr, at, outputLan
         </View>
         {ur ? <AppText variant="urdu">{ur}</AppText> : null}
         {en ? <AppText variant="body">{en}</AppText> : null}
-      </View>
+      </Pressable>
     </FadeIn>
   );
 }
@@ -86,4 +97,5 @@ const styles = themedStyles(() => ({
   head: { alignItems: 'center', gap: spacing.sm },
   action: { padding: spacing.xs, borderRadius: radius.sm },
   pressed: { opacity: 0.6 },
+  held: { opacity: 0.75, transform: [{ scale: 0.98 }] },
 }));

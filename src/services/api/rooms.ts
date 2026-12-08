@@ -15,7 +15,9 @@ import { NewRoomMessage, Room, RoomEvents, RoomMessage, RoomSide } from './types
  * - messages: the whole conversation so far, oldest first, so a phone that reconnects catches up.
  * - send: stores the message and delivers it to both phones through `subscribe` (the sender
  *   gets its own message back too, which is how it shows up in the sender's thread).
- * - subscribe: realtime messages, participants with online presence, and the end of the room.
+ * - deleteMessage: only the sender may delete a message ('forbidden' otherwise), and only while the
+ *   room is open ('room_ended'). It goes from both phones through `onMessageDeleted`.
+ * - subscribe: realtime messages, deletions, participants with online presence, and the end of the room.
  *   Returns a function that stops listening and marks this phone offline.
  * - end: closes the room for both. Each phone saves the conversation to its own history.
  * Only the room's participants may read or write it (row-level security).
@@ -25,6 +27,7 @@ export interface RoomsApi {
   join(accessToken: string, code: string, side: RoomSide): Promise<Room>;
   messages(accessToken: string, roomId: string): Promise<RoomMessage[]>;
   send(accessToken: string, roomId: string, message: NewRoomMessage): Promise<RoomMessage>;
+  deleteMessage(accessToken: string, roomId: string, messageId: string): Promise<void>;
   subscribe(accessToken: string, roomId: string, events: RoomEvents): () => void;
   end(accessToken: string, roomId: string): Promise<void>;
 }

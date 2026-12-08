@@ -5,7 +5,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { palette, shadow, spacing, useDirection, themedStyles } from '../../theme';
 import { RootStackParamList, SignVocabularyItem } from '../../types';
-import { AppText, Button, EmptyState, FadeIn, IconButton, Input } from '../../components/ui';
+import { AppText, Button, ConfirmDialog, EmptyState, FadeIn, IconButton, Input } from '../../components/ui';
 import { usePreview } from '../../context/PreviewContext';
 import { useFeedback } from '../../context/FeedbackContext';
 import { useI18n } from '../../i18n';
@@ -26,6 +26,8 @@ interface ChatTurn {
   textUrdu: string;
   textEnglish: string;
   at: string;
+  /** Signs the camera recognised for this message, with their scores; saved with the conversation. */
+  signs?: SignGuess[];
 }
 
 export default function BidirectionalChatScreen() {
@@ -43,8 +45,11 @@ export default function BidirectionalChatScreen() {
   const [draft, setDraft] = useState('');
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [cameraOpen, setCameraOpen] = useState(false);
-  // Signs recognised by the camera model in this conversation, saved with their scores.
-  const [signed, setSigned] = useState<SignGuess[]>([]);
+  // The message held down, waiting for Delete or Cancel.
+  const [toDelete, setToDelete] = useState<string | null>(null);
+  // Signs recognised by the camera model in this conversation, saved with their scores. Kept on each
+  // message, so deleting a message takes its signs out too.
+  const signed = turns.flatMap((m) => m.signs ?? []);
   const [guideSigns, setGuideSigns] = useState<SignVocabularyItem[]>(() => vocabulary.slice(0, 3));
 
   useEffect(
@@ -55,16 +60,15 @@ export default function BidirectionalChatScreen() {
   );
 
   const addTurn = (turn: Omit<ChatTurn, 'id' | 'at'>) => {
-    setTurns((prev) => [...prev, { ...turn, id: `turn_${Date.now()}`, at: new Date().toISOString() }]);
+    setTurns((prev) => [...prev, { ...turn, id: `turn_${Date.now()}_${prev.length}`, at: new Date().toISOString() }]);
   };
 
   // The signer's message: only the signs made (and any typed words), by name, with no sentence built
   // around them. Shown in the thread and spoken for the hearing person.
   const sendSigned = (items: OutputItem[]) => {
     const guesses = items.flatMap((i) => (i.kind === 'sign' ? [i.guess as SignGuess] : []));
-    setSigned((prev) => [...prev, ...guesses]);
     const words = signWords(items);
-    addTurn({ side: 'signer', textUrdu: words.urdu, textEnglish: words.english });
+    addTurn({ side: 'signer', textUrdu: words.urdu, textEnglish: words.english, signs: guesses });
     // The signer cannot hear their message being spoken: this confirms it went.
     haptic('success');
     speakText(preferences.outputLanguage === 'english' ? words.english : words.urdu, { auto: true });
@@ -170,6 +174,11 @@ export default function BidirectionalChatScreen() {
                   textUr={turn.textUrdu}
                   at={turn.at}
                   outputLanguage={preferences.outputLanguage}
+                  onLongPress={() => {
+                    haptic('tap');
+                    setToDelete(turn.id);
+                  }}
+                  longPressLabel={t('chat.deleteMessage')}
                   action={
                     signer
                       ? {
@@ -236,6 +245,19 @@ export default function BidirectionalChatScreen() {
         </View>
       </KeyboardAvoidingView>
       <SignCameraSheet visible={cameraOpen} onClose={() => setCameraOpen(false)} onSend={sendSigned} />
+      <ConfirmDialog
+        visible={toDelete !== null}
+        title={t('chat.deleteTitle')}
+        message={t('chat.deleteBody')}
+        confirmLabel={t('chat.deleteMessage')}
+        cancelLabel={t('common.cancel')}
+        destructive
+        onConfirm={() => {
+          setTurns((prev) => prev.filter((m) => m.id !== toDelete));
+          setToDelete(null);
+        }}
+        onCancel={() => setToDelete(null)}
+      />
     </SafeAreaView>
   );
 }

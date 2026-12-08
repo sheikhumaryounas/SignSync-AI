@@ -22,6 +22,7 @@ interface StoredRoom {
 
 type BusEvent =
   | { type: 'message'; roomId: string; message: RoomMessage }
+  | { type: 'deleted'; roomId: string; messageId: string }
   | { type: 'members'; roomId: string }
   | { type: 'online'; roomId: string; userId: string; online: boolean }
   | { type: 'who'; roomId: string }
@@ -150,6 +151,19 @@ export function createMockRooms(lookUpName: (accessToken: string) => Promise<str
       return message;
     },
 
+    async deleteMessage(accessToken, roomId, messageId) {
+      const userId = userIdFromToken(accessToken);
+      const stored = await roomFor(userId, roomId);
+      if (stored.room.status === 'ended') throw new ApiError('room_ended', 'This conversation has ended.');
+      const message = stored.messages.find((m) => m.id === messageId);
+      if (!message) return;
+      if (message.senderId !== userId) throw new ApiError('forbidden', 'Only the sender can delete a message.');
+      await updateRoom(roomId, (r) => {
+        r.messages = r.messages.filter((m) => m.id !== messageId);
+      });
+      emit({ type: 'deleted', roomId, messageId });
+    },
+
     subscribe(accessToken, roomId, events: RoomEvents) {
       const userId = userIdFromToken(accessToken);
       // Who has the room open right now, as other tabs report it. This tab is always online.
@@ -174,6 +188,9 @@ export function createMockRooms(lookUpName: (accessToken: string) => Promise<str
         switch (e.type) {
           case 'message':
             events.onMessage(e.message);
+            break;
+          case 'deleted':
+            events.onMessageDeleted(e.messageId);
             break;
           case 'members':
             reload();

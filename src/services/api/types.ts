@@ -150,6 +150,8 @@ export type RoomConnection = 'connecting' | 'live' | 'offline';
 export interface RoomEvents {
   /** A new message from either person, including this phone's own once the server has it. */
   onMessage: (message: RoomMessage) => void;
+  /** Its sender deleted a message: it goes from both phones. */
+  onMessageDeleted: (messageId: string) => void;
   /** The full participant list, whenever someone joins, leaves or goes on or offline. */
   onParticipants: (participants: RoomParticipant[]) => void;
   /** Someone ended the room. Nothing more can be sent. */

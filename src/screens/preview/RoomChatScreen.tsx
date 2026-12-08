@@ -58,12 +58,17 @@ export default function RoomChatScreen({ navigation, route }: Props) {
   const [connection, setConnection] = useState<RoomConnection>('connecting');
   const [ended, setEnded] = useState<'self' | 'other' | null>(null);
   const [view, setView] = useState<'chat' | 'guide'>('chat');
+  // The sign guide shows a speaker's words in signs, for the signer. A speaker's phone never needs it.
+  const showsGuide = side === 'signer';
   const [draft, setDraft] = useState('');
   const [listening, setListening] = useState(false);
   const [sending, setSending] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [ending, setEnding] = useState(false);
+  // Your own message held down, waiting for Delete or Cancel.
+  const [toDelete, setToDelete] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
   // Set while this phone ends the room, so its own "ended" event is not taken for the other person's.
   const endingHere = useRef(false);
   const [guideSigns, setGuideSigns] = useState<SignVocabularyItem[]>(() => vocabulary.slice(0, 3));
@@ -80,6 +85,7 @@ export default function RoomChatScreen({ navigation, route }: Props) {
     if (m.side === 'signer') {
       speakText(spokenText(preferences.outputLanguage, m.textEn, m.textUr), { auto: true });
     } else {
+      if (!showsGuide) return;
       const mapped = mapTextToSignSequence(m.textEn).supportedSigns;
       if (mapped.length > 0) setGuideSigns(mapped);
     }
@@ -108,6 +114,7 @@ export default function RoomChatScreen({ navigation, route }: Props) {
         addMessage(m);
         if (isNew) react.current(m);
       },
+      onMessageDeleted: (id) => setMessages((prev) => prev.filter((m) => m.id !== id)),
       onParticipants: setParticipants,
       onEnded: () => setEnded((prev) => prev ?? (endingHere.current ? 'self' : 'other')),
       onConnection: setConnection,
@@ -195,6 +202,24 @@ export default function RoomChatScreen({ navigation, route }: Props) {
     }
   };
 
+  // Deletes your message from both phones; the other phone hears of it through onMessageDeleted.
+  const deleteMessage = async () => {
+    if (!accessToken || !toDelete) return;
+    setDeleting(true);
+    try {
+      await api.rooms.deleteMessage(accessToken, roomId, toDelete);
+      const id = toDelete;
+      setMessages((prev) => prev.filter((m) => m.id !== id));
+      setToDelete(null);
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'room_ended') setEnded((prev) => prev ?? 'other');
+      setToDelete(null);
+      notify({ tone: 'error', message: apiErrorText(e, t) });
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const send = async (message: NewRoomMessage): Promise<boolean> => {
     if (!accessToken || ended) return false;
     setSending(true);
@@ -275,17 +300,19 @@ export default function RoomChatScreen({ navigation, route }: Props) {
       </View>
 
       <KeyboardAvoidingView style={styles.flex} behavior="padding">
-        <View style={[styles.switcher, row]}>
-          <View style={[styles.iconSwitch, row]} accessibilityRole="radiogroup" accessibilityLabel={t('chat.viewSwitch')}>
-            <IconButton icon="chatbubbles-outline" tone="outline" selected={view === 'chat'} accessibilityLabel={t('chat.messagesTab')} onPress={() => setView('chat')} />
-            <IconButton icon="body-outline" tone="outline" selected={view === 'guide'} accessibilityLabel={t('chat.guide')} onPress={() => setView('guide')} />
+        {showsGuide ? (
+          <View style={[styles.switcher, row]}>
+            <View style={[styles.iconSwitch, row]} accessibilityRole="radiogroup" accessibilityLabel={t('chat.viewSwitch')}>
+              <IconButton icon="chatbubbles-outline" tone="outline" selected={view === 'chat'} accessibilityLabel={t('chat.messagesTab')} onPress={() => setView('chat')} />
+              <IconButton icon="body-outline" tone="outline" selected={view === 'guide'} accessibilityLabel={t('chat.guide')} onPress={() => setView('guide')} />
+            </View>
           </View>
-        </View>
+        ) : null}
 
         <ScrollView
           ref={scroller}
           style={styles.flex}
-          contentContainerStyle={styles.list}
+          contentContainerStyle={[styles.list, showsGuide ? null : styles.listTop]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           onContentSizeChange={() => {
@@ -311,7 +338,7 @@ export default function RoomChatScreen({ navigation, route }: Props) {
             </FadeIn>
           ) : null}
 
-          {view === 'guide' ? (
+          {showsGuide && view === 'guide' ? (
             <FadeIn>
               <SignAvatarComponent signs={guideSigns} />
             </FadeIn>
@@ -319,7 +346,7 @@ export default function RoomChatScreen({ navigation, route }: Props) {
             messages.map((m) => {
               const mine = m.senderId === me;
               const signer = m.side === 'signer';
-              const mapped = signer ? [] : mapTextToSignSequence(m.textEn).supportedSigns;
+              const mapped = signer || !showsGuide ? [] : mapTextToSignSequence(m.textEn).supportedSigns;
               return (
                 <ChatBubble
                   key={m.id}
@@ -330,6 +357,16 @@ export default function RoomChatScreen({ navigation, route }: Props) {
                   textUr={m.textUr}
                   at={m.createdAt}
                   outputLanguage={preferences.outputLanguage}
+                  // Only your own messages, and only while the room is open: the other person's are theirs.
+                  onLongPress={
+                    mine && !ended
+                      ? () => {
+                          haptic('tap');
+                          setToDelete(m.id);
+                        }
+                      : undefined
+                  }
+                  longPressLabel={t('chat.deleteMessage')}
                   action={
                     signer
                       ? {
@@ -397,6 +434,17 @@ export default function RoomChatScreen({ navigation, route }: Props) {
 
       <SignCameraSheet visible={cameraOpen} onClose={() => setCameraOpen(false)} onSend={sendSigned} />
       <ConfirmDialog
+        visible={toDelete !== null}
+        title={t('chat.deleteTitle')}
+        message={t('room.deleteBody')}
+        confirmLabel={t('chat.deleteMessage')}
+        cancelLabel={t('common.cancel')}
+        destructive
+        busy={deleting}
+        onConfirm={deleteMessage}
+        onCancel={() => setToDelete(null)}
+      />
+      <ConfirmDialog
         visible={confirmEnd}
         title={t('room.endTitle')}
         message={t('room.endMessage')}
@@ -418,6 +466,8 @@ const styles = themedStyles(() => ({
   statusRow: { alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, paddingHorizontal: spacing.lg },
   switcher: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.sm },
   iconSwitch: { gap: spacing.xs + 2 },
+  // Without the view switch above it, the thread needs its own space under the status line.
+  listTop: { paddingTop: spacing.md },
   list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md, gap: spacing.md },
   codeCard: { gap: spacing.sm, alignItems: 'center', paddingVertical: spacing.xl },
   code: { fontSize: 40, lineHeight: 48, letterSpacing: 4, fontVariant: ['tabular-nums'] },
