@@ -1,4 +1,4 @@
-import { NewRoomMessage, Room, RoomEvents, RoomMessage, RoomSide } from './types';
+import { NewRoomMessage, OpenRoom, Room, RoomEvents, RoomMessage, RoomSide } from './types';
 
 /**
  * SignSync Connect: two-phone conversation (SRS extension: each person talks from their own phone).
@@ -12,6 +12,7 @@ import { NewRoomMessage, Room, RoomEvents, RoomMessage, RoomSide } from './types
  * - create: a new open room with a code no other open room uses; the caller joins it on `side`.
  * - join: by code. 'not_found' if no open room has it, 'room_ended' if it has ended, 'room_full'
  *   if two other people are in it. Joining a room you are already in just returns it.
+ * - listOpen: the caller's rooms that have not ended, newest first, to continue one later.
  * - messages: the whole conversation so far, oldest first, so a phone that reconnects catches up.
  * - send: stores the message and delivers it to both phones through `subscribe` (the sender
  *   gets its own message back too, which is how it shows up in the sender's thread).
@@ -19,12 +20,14 @@ import { NewRoomMessage, Room, RoomEvents, RoomMessage, RoomSide } from './types
  *   room is open ('room_ended'). It goes from both phones through `onMessageDeleted`.
  * - subscribe: realtime messages, deletions, participants with online presence, and the end of the room.
  *   Returns a function that stops listening and marks this phone offline.
- * - end: closes the room for both. Each phone saves the conversation to its own history.
+ * - end: closes the room for both. Each phone saves the conversation to its own history; one that
+ *   was away then saves it on its next visit to the lobby (services/rooms/unsavedRooms.ts).
  * Only the room's participants may read or write it (row-level security).
  */
 export interface RoomsApi {
   create(accessToken: string, side: RoomSide): Promise<Room>;
   join(accessToken: string, code: string, side: RoomSide): Promise<Room>;
+  listOpen(accessToken: string): Promise<OpenRoom[]>;
   messages(accessToken: string, roomId: string): Promise<RoomMessage[]>;
   send(accessToken: string, roomId: string, message: NewRoomMessage): Promise<RoomMessage>;
   deleteMessage(accessToken: string, roomId: string, messageId: string): Promise<void>;

@@ -124,6 +124,19 @@ export function createMockRooms(lookUpName: (accessToken: string) => Promise<str
       return updated.room;
     },
 
+    async listOpen(accessToken) {
+      const userId = userIdFromToken(accessToken);
+      return Object.values(await readRooms())
+        .filter((r) => r.room.status === 'open')
+        .sort((a, b) => b.room.createdAt.localeCompare(a.room.createdAt))
+        .flatMap((r) => {
+          const mine = r.members.find((m) => m.userId === userId);
+          if (!mine) return [];
+          const partnerName = r.members.find((m) => m.userId !== userId)?.name;
+          return [{ room: r.room, side: mine.side, ...(partnerName ? { partnerName } : {}) }];
+        });
+    },
+
     async messages(accessToken, roomId) {
       const userId = userIdFromToken(accessToken);
       return (await roomFor(userId, roomId)).messages;

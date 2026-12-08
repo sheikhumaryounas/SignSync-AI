@@ -121,6 +121,15 @@ export interface Room {
   endedAt?: string;
 }
 
+/** A room this user is in that has not ended, so it can be continued. */
+export interface OpenRoom {
+  room: Room;
+  /** The side this user chose when they first entered it. */
+  side: RoomSide;
+  /** Missing until someone else has joined. */
+  partnerName?: string;
+}
+
 export interface RoomParticipant {
   userId: string;
   name: string;

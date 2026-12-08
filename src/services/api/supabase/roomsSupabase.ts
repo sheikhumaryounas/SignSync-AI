@@ -108,6 +108,23 @@ export const supabaseRooms: RoomsApi = {
     return toRoom(await call<RoomRow>('connect_join_room', { p_code: code, p_side: side }));
   },
 
+  async listOpen() {
+    const me = (await requireSession()).user.id;
+    // Row level security returns only the rooms this user is in.
+    const { data, error } = await db()
+      .from('connect_rooms')
+      .select('*, connect_members(user_id, name, side)')
+      .eq('status', 'open')
+      .order('created_at', { ascending: false });
+    if (error) throw toApiError(error);
+    return ((data ?? []) as (RoomRow & { connect_members: MemberRow[] })[]).flatMap((row) => {
+      const mine = row.connect_members.find((m) => m.user_id === me);
+      if (!mine) return [];
+      const partnerName = row.connect_members.find((m) => m.user_id !== me)?.name;
+      return [{ room: toRoom(row), side: mine.side, ...(partnerName ? { partnerName } : {}) }];
+    });
+  },
+
   async messages(_token, roomId) {
     const load = messageRows(roomId).then((rows) => rows.filter((r) => !r.deleted_at).map(toMessage));
     firstLoad.set(
