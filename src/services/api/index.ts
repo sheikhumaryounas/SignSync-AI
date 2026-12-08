@@ -12,6 +12,7 @@ import { supabaseAuth } from './supabase/authSupabase';
 import { supabaseHistory } from './supabase/historySupabase';
 import { RoomsApi } from './rooms';
 import { createMockRooms } from './mock/roomsMock';
+import { supabaseRooms } from './supabase/roomsSupabase';
 import { isSupabaseConfigured } from '../supabase/client';
 import { ApiError } from './types';
 
@@ -50,12 +51,11 @@ function guarded<T extends object>(adapter: T): T {
 
 // Single entry point for data. Screens call `api.*` and never know which adapter is behind it.
 // Phase D swaps each module from its mock adapter to the HTTP adapter one at a time.
-// Accounts and history use Supabase when .env holds its URL and key; the rest is still mock.
+// Accounts, history and Connect rooms use Supabase when .env holds its URL and key; the rest is still mock.
 export const usingSupabase = isSupabaseConfigured;
 
-// SignSync Connect rooms are mock on every setup until the Supabase adapter exists (see rooms.ts).
 const authAdapter = usingSupabase ? supabaseAuth : mockAuth;
-const rooms = createMockRooms(async (token) => (await authAdapter.me(token)).name);
+const rooms = usingSupabase ? supabaseRooms : createMockRooms(async (token) => (await authAdapter.me(token)).name);
 
 export const api: {
   auth: AuthApi;

@@ -108,8 +108,8 @@ Only one person does this, once per project. Everyone else follows the section a
    share them with the team privately.
 
 The tables are `profiles`, `account_events` (sign-up, sign-in and profile changes),
-`communication_sessions` and `translation_records`. Row level security lets each user read and change
-only their own rows.
+`communication_sessions`, `translation_records` and the three `connect_` tables for two-phone rooms. Row
+level security limits each user to their own rows and rooms.
 
 To make an admin account, create a normal account in the app, then run this in the SQL Editor:
 
@@ -133,18 +133,16 @@ Nobody can make themselves admin from the app.
 ## SignSync Connect (two-phone conversation)
 
 With SignSync Connect each person can talk from their own phone: one starts a room and gets a six-digit code, the other
-joins with that code (Conversation tab → SignSync Connect, next to Messages / Sign guide). The app side is done; the backend is not.
-Rooms still run on a mock ([src/services/api/mock/roomsMock.ts](src/services/api/mock/roomsMock.ts)),
-so two real phones cannot reach each other yet.
+joins with that code (Conversation tab → SignSync Connect, next to Messages / Sign guide).
 
-To try it before the backend exists, open the web app (`npm run web`) in **two tabs of the same
-browser**, sign in to a different account in each, start a room in one tab and join it from the other.
+With `.env` set, rooms run on Supabase, so two phones can talk over the internet. Run
+[supabase/schema.sql](supabase/schema.sql) again after pulling this; until then, starting a room says
+the database is not fully set up. Test with two phones signed in to two different accounts.
 
-**For the backend:** the contract is the `RoomsApi` interface in
-[src/services/api/rooms.ts](src/services/api/rooms.ts). Its comment lists the rules each call must
-follow. Write a Supabase adapter (tables for rooms, participants and messages; Realtime for messages
-and presence; row level security so only a room's two people can read it), then switch `rooms` in
-[src/services/api/index.ts](src/services/api/index.ts) to it. The screens don't need to change.
+- Only the room's two people can read it. Administrators can't.
+- Messages stay in `connect_messages`. A deleted message keeps its row with the words removed.
+
+Without `.env`, rooms use a mock that only connects two tabs of the same browser (`npm run web`).
 
 ## Code layout
 

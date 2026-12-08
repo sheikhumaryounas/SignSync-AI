@@ -8,7 +8,7 @@ import { NewRoomMessage, Room, RoomEvents, RoomMessage, RoomSide } from './types
  * each phone turns it into its own output: speech and text for a hearing person, the sign avatar
  * and a vibration for a Deaf person. Either person can end the room, which ends it for both.
  *
- * Mock now (mock/roomsMock.ts). The Supabase adapter should follow the same rules:
+ * Adapters: supabase/roomsSupabase.ts, and mock/roomsMock.ts without .env. Both follow these rules:
  * - create: a new open room with a code no other open room uses; the caller joins it on `side`.
  * - join: by code. 'not_found' if no open room has it, 'room_ended' if it has ended, 'room_full'
  *   if two other people are in it. Joining a room you are already in just returns it.

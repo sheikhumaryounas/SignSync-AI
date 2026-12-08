@@ -1,7 +1,7 @@
 // SignSync Connect rooms without a server. Rooms are kept in AsyncStorage and live events go through a
 // BroadcastChannel, so on the web two tabs of the same browser (signed in to two accounts) really
 // talk to each other. On a phone there is no channel: a room only ever has this phone in it, and
-// a code from another phone is not found. The Supabase adapter replaces all of this.
+// a code from another phone is not found. With .env set, ../supabase/roomsSupabase.ts is used instead.
 import { RoomsApi } from '../rooms';
 import { ApiError, NewRoomMessage, Room, RoomEvents, RoomMessage, RoomParticipant, RoomSide } from '../types';
 import { delay, newId, readJson, userIdFromToken, writeJson } from './store';
@@ -63,8 +63,7 @@ async function roomFor(userId: string, roomId: string): Promise<StoredRoom> {
   return stored;
 }
 
-// Supabase puts the name given at sign-up in the token. Reading it from this tab's own token keeps
-// two tabs apart, while the Supabase client's session is shared by every tab of the browser.
+// A token that carries the user's name keeps two tabs apart without asking the auth adapter.
 function nameInToken(accessToken: string): string | null {
   const part = accessToken.split('.')[1];
   if (!part) return null;
