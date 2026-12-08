@@ -33,6 +33,7 @@ import {
 } from '../../services/api';
 import { bilingualText, mapTextToSignSequence, OutputItem, signNameEn, signWords } from '../../services/preview/aiEngine';
 import { SAMPLE_SPEECH } from '../../services/preview/mockData';
+import { roomHistory, trackRoom, untrackRoom } from '../../services/rooms/unsavedRooms';
 import { isUrduText } from '../../utils/format';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'RoomChat'>;
@@ -96,6 +97,10 @@ export default function RoomChatScreen({ navigation, route }: Props) {
   }, []);
 
   useEffect(() => {
+    if (me) trackRoom(me, roomId).catch(() => undefined);
+  }, [me, roomId]);
+
+  useEffect(() => {
     if (!accessToken) return;
     let active = true;
     api.rooms
@@ -144,30 +149,19 @@ export default function RoomChatScreen({ navigation, route }: Props) {
     saved.current = true;
     const other = partnerRef.current?.name ?? t('room.otherPerson');
     api.history
-      .create(accessToken, {
-        title: t('room.historyTitle', { name: other }),
-        modality: 'bidirectional',
-        startedAt: list[0].createdAt,
-        endedAt: new Date().toISOString(),
-        records: list.map((m) => ({
-          speaker: m.senderId === me ? 'self' : 'other',
-          speakerName: m.senderName,
-          inputMode: m.inputMode,
-          outputEn: m.textEn,
-          outputUr: m.textUr,
-          signSequence: m.signSequence,
-          createdAt: m.createdAt,
-        })),
+      .create(accessToken, roomHistory(list, me, t('room.historyTitle', { name: other })))
+      .then(() => {
+        untrackRoom(me, roomId).catch(() => undefined);
+        notify({ tone: 'success', message: t('room.saved') });
       })
-      .then(() => notify({ tone: 'success', message: t('room.saved') }))
       .catch(() => notify({ tone: 'error', message: t('room.saveFailed') }));
-  }, [accessToken, me, notify, t]);
+  }, [accessToken, me, roomId, notify, t]);
 
   useEffect(() => {
     if (ended === 'other') saveHistory();
   }, [ended, saveHistory]);
 
-  // Leaving a live room always goes through "End conversation", Android Back included.
+  // Leaving a live room always asks first, Android Back included: leave it open, or end it.
   const allowLeave = useRef(false);
   useEffect(
     () =>
@@ -455,6 +449,13 @@ export default function RoomChatScreen({ navigation, route }: Props) {
         confirmLabel={t('room.end')}
         cancelLabel={t('room.keepTalking')}
         destructive
+        extra={{
+          label: t('room.leaveForNow'),
+          onPress: () => {
+            setConfirmEnd(false);
+            leave();
+          },
+        }}
         busy={ending}
         onConfirm={endRoom}
         onCancel={() => setConfirmEnd(false)}

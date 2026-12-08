@@ -139,6 +139,10 @@ With `.env` set, rooms run on Supabase, so two phones can talk over the internet
 [supabase/schema.sql](supabase/schema.sql) again after pulling this; until then, starting a room says
 the database is not fully set up. Test with two phones signed in to two different accounts.
 
+Pressing Back offers **Leave for now**, which keeps the room open; it is then listed on the SignSync
+Connect screen to continue. **End** closes it for both. A phone that was away at that moment saves it to
+History the next time it opens SignSync Connect.
+
 - Only the room's two people can read it. Administrators can't.
 - Messages stay in `connect_messages`. A deleted message keeps its row with the words removed.
 

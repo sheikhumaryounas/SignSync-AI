@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -9,14 +9,15 @@ import { HeaderBar } from '../../components/preview/HeaderBar';
 import { useAuth } from '../../context/AuthContext';
 import { useFeedback } from '../../context/FeedbackContext';
 import { apiErrorText, useI18n } from '../../i18n';
-import { api, ApiError, normalizeRoomCode, Room, ROOM_CODE_LENGTH, RoomSide } from '../../services/api';
+import { api, ApiError, formatRoomCode, normalizeRoomCode, OpenRoom, Room, ROOM_CODE_LENGTH, RoomSide } from '../../services/api';
+import { saveEndedRooms } from '../../services/rooms/unsavedRooms';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'RoomLobby'>;
 
 // SignSync Connect, step 1: say how you will talk, then start a room or join one by code.
 export default function RoomLobbyScreen({ navigation }: Props) {
   const { user, accessToken } = useAuth();
-  const { haptic } = useFeedback();
+  const { haptic, notify } = useFeedback();
   const { t } = useI18n();
   const { row } = useDirection();
   // A Deaf user usually signs; everyone else usually speaks or types. They can change it.
@@ -25,10 +26,38 @@ export default function RoomLobbyScreen({ navigation }: Props) {
   const [busy, setBusy] = useState<'create' | 'join' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const open = (room: Room) => {
+  const [openRooms, setOpenRooms] = useState<OpenRoom[]>([]);
+
+  // Rooms left open can be continued; ones the other person ended meanwhile go to History.
+  useEffect(() => {
+    if (!accessToken || !user) return;
+    let active = true;
+    api.rooms
+      .listOpen(accessToken)
+      .then(async (list) => {
+        if (active) setOpenRooms(list);
+        const saved = await saveEndedRooms(
+          accessToken,
+          user.id,
+          list.map((o) => o.room.id),
+          (name) => t('room.historyTitle', { name: name ?? t('room.otherPerson') })
+        );
+        if (saved > 0) notify({ tone: 'success', message: t('room.saved') });
+      })
+      .catch((e) => {
+        if (active) setError(apiErrorText(e, t));
+      });
+    return () => {
+      active = false;
+    };
+    // Once per visit: the lobby is opened afresh each time.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const open = (room: Room, as: RoomSide = side) => {
     haptic('success');
     // Replace the lobby, so Back from the room returns to the conversation tab.
-    navigation.replace('RoomChat', { roomId: room.id, code: room.code, side });
+    navigation.replace('RoomChat', { roomId: room.id, code: room.code, side: as });
   };
 
   const create = async () => {
@@ -56,7 +85,10 @@ export default function RoomLobbyScreen({ navigation }: Props) {
     setBusy('join');
     setError(null);
     try {
-      open(await api.rooms.join(accessToken, clean, side));
+      const room = await api.rooms.join(accessToken, clean, side);
+      // Someone coming back keeps the side they had, whatever is selected now.
+      const mine = await api.rooms.listOpen(accessToken).catch(() => []);
+      open(room, mine.find((o) => o.room.id === room.id)?.side);
     } catch (e) {
       // The general "not found" text speaks of an item, which means nothing when typing a code.
       setError(e instanceof ApiError && e.code === 'not_found' ? t('room.codeUnknown') : apiErrorText(e, t));
@@ -74,6 +106,26 @@ export default function RoomLobbyScreen({ navigation }: Props) {
           <AppText variant="body" color={palette.ink2}>
             {t('room.intro')}
           </AppText>
+
+          {openRooms.length > 0 ? (
+            <View style={styles.group}>
+              <SectionLabel label={t('room.continueTitle')} />
+              {openRooms.map((o) => (
+                <Card key={o.room.id} style={styles.card}>
+                  <View style={[styles.cardHead, row]}>
+                    <IconBadge icon="chatbubbles-outline" tone="teal" />
+                    <View style={styles.flex}>
+                      <AppText variant="heading">{o.partnerName ?? t('room.statusWaiting')}</AppText>
+                      <AppText variant="caption" color={palette.ink2}>
+                        {`${t('room.chatTitle', { code: formatRoomCode(o.room.code) })} · ${t(o.side === 'signer' ? 'room.youSign' : 'room.youSpeak')}`}
+                      </AppText>
+                    </View>
+                  </View>
+                  <Button title={t('room.continue')} variant="teal" disabled={busy !== null} onPress={() => open(o.room, o.side)} />
+                </Card>
+              ))}
+            </View>
+          ) : null}
 
           <View style={styles.group}>
             <SectionLabel label={t('room.youWill')} />
