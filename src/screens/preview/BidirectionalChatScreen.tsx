@@ -71,13 +71,21 @@ export default function BidirectionalChatScreen() {
     addTurn({ side: 'signer', textUrdu: words.urdu, textEnglish: words.english, signs: guesses });
     // The signer cannot hear their message being spoken: this confirms it went.
     haptic('success');
-    speakText(preferences.outputLanguage === 'english' ? words.english : words.urdu, { auto: true });
+    speakText(spokenText(preferences.outputLanguage, words.english, words.urdu), { auto: true });
   };
 
   const sendText = () => {
     const text = draft.trim();
     if (!text) return;
     const both = bilingualText(text);
+    // A signer may type instead of signing: spoken for the hearing person, like their signs.
+    if (side === 'signer') {
+      addTurn({ side: 'signer', textUrdu: both.urdu, textEnglish: both.english });
+      haptic('success');
+      speakText(spokenText(preferences.outputLanguage, both.english, both.urdu), { auto: true });
+      setDraft('');
+      return;
+    }
     addTurn({ side: 'speaker', textUrdu: both.urdu, textEnglish: both.english });
     // The signer may be looking away: a knock tells them the other person has written.
     haptic('message');
@@ -242,6 +250,24 @@ export default function BidirectionalChatScreen() {
               </>
             )}
           </View>
+          {side === 'signer' ? (
+            <View style={[styles.inputRow, row]}>
+              <View style={styles.flex}>
+                <Input
+                  raised
+                  value={draft}
+                  onChangeText={setDraft}
+                  urdu={isUrduText(draft)}
+                  placeholder={t('chat.signerPlaceholder')}
+                  maxLength={500}
+                  accessibilityLabel={t('chat.signerPlaceholder')}
+                  returnKeyType="send"
+                  onSubmitEditing={sendText}
+                />
+              </View>
+              <IconButton icon="send" tone="outline" accessibilityLabel={t('chat.send')} onPress={sendText} />
+            </View>
+          ) : null}
         </View>
       </KeyboardAvoidingView>
       <SignCameraSheet visible={cameraOpen} onClose={() => setCameraOpen(false)} onSend={sendSigned} />

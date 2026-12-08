@@ -624,6 +624,7 @@ export const en = {
   'chat.listening': 'Simulating speech…',
   'chat.composerSide': 'Who is talking',
   'chat.openCamera': 'Sign with camera',
+  'chat.signerPlaceholder': 'Or type your message',
   'chat.placeholder': 'Type a message for the signer',
   'chat.send': 'Send',
   'chat.yourMessage': 'Your message',

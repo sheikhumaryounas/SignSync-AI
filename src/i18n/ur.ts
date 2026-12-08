@@ -626,6 +626,7 @@ export const ur: Record<StringKey, string> = {
   'chat.listening': 'آواز کی نقل جاری ہے…',
   'chat.composerSide': 'کون بات کر رہا ہے',
   'chat.openCamera': 'کیمرے سے اشارہ کریں',
+  'chat.signerPlaceholder': 'یا اپنا پیغام لکھیں',
   'chat.placeholder': 'اشارہ کرنے والے کے لیے پیغام لکھیں',
   'chat.send': 'بھیجیں',
   'chat.yourMessage': 'آپ کا پیغام',

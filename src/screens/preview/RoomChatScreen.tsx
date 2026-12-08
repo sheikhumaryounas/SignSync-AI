@@ -405,29 +405,33 @@ export default function RoomChatScreen({ navigation, route }: Props) {
               />
               <Button title={t('room.done')} onPress={leave} />
             </>
-          ) : side === 'signer' ? (
-            <Button title={t('chat.openCamera')} variant="teal" disabled={sending} onPress={() => setCameraOpen(true)} />
           ) : (
-            <View style={[styles.inputRow, row]}>
-              <View style={styles.flex}>
-                <Input
-                  raised
-                  value={draft}
-                  onChangeText={setDraft}
-                  urdu={isUrduText(draft)}
-                  placeholder={t('chat.placeholder')}
-                  maxLength={500}
-                  accessibilityLabel={t('chat.placeholder')}
-                  returnKeyType="send"
-                  onSubmitEditing={sendText}
-                />
+            <>
+              {side === 'signer' ? (
+                <Button title={t('chat.openCamera')} variant="teal" disabled={sending} onPress={() => setCameraOpen(true)} />
+              ) : null}
+              <View style={[styles.inputRow, row]}>
+                <View style={styles.flex}>
+                  <Input
+                    raised
+                    value={draft}
+                    onChangeText={setDraft}
+                    urdu={isUrduText(draft)}
+                    placeholder={t(side === 'signer' ? 'chat.signerPlaceholder' : 'chat.placeholder')}
+                    maxLength={500}
+                    accessibilityLabel={t(side === 'signer' ? 'chat.signerPlaceholder' : 'chat.placeholder')}
+                    returnKeyType="send"
+                    onSubmitEditing={sendText}
+                  />
+                </View>
+                {/* The microphone is for the speaker only. */}
+                {draft.trim() || side === 'signer' ? (
+                  <IconButton icon="send" tone="outline" accessibilityLabel={t('chat.send')} onPress={sendText} />
+                ) : (
+                  <IconButton icon="mic" tone="outline" accessibilityLabel={t('speech.start')} onPress={simulateSpeech} />
+                )}
               </View>
-              {draft.trim() ? (
-                <IconButton icon="send" tone="outline" accessibilityLabel={t('chat.send')} onPress={sendText} />
-              ) : (
-                <IconButton icon="mic" tone="outline" accessibilityLabel={t('speech.start')} onPress={simulateSpeech} />
-              )}
-            </View>
+            </>
           )}
         </View>
       </KeyboardAvoidingView>
