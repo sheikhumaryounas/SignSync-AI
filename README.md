@@ -4,7 +4,9 @@
 
 SignSync AI helps Deaf and hearing people talk to each other in Pakistan. One person signs to the
 phone's camera and the app turns the sign into Urdu or English text (and speech, if they want). The
-other person can type or speak, and the app shows the signs. The app runs in both English and Urdu.
+other person can type or speak, and the app shows the signs. They can share one phone, or each use
+their own with [SignSync Connect](#signsync-connect-two-phone-conversation). The app runs in both
+English and Urdu.
 
 It's a React Native app built with Expo. Sign recognition runs on a small Python server using a model
 we trained on 20 ASL signs.
@@ -18,10 +20,11 @@ yes) and gets 85.3% right on signers it never saw during training.
 
 Some things are still placeholders:
 
-- Accounts and conversation history can be stored in Supabase (see
+- Accounts, conversation history and two-phone rooms can be stored in Supabase (see
   [Accounts and history](#accounts-and-history-supabase)). Without Supabase keys they use a mock
   backend that keeps everything on the phone.
-- Settings and the admin screens still use the mock backend. The screens call the same API the real
+- Settings and the admin screens (apart from the list of accounts under Logs) still use the mock
+  backend. The screens call the same API the real
   backend will have (`src/services/api`), so switching over shouldn't need screen changes.
 - Speech → Sign doesn't do speech recognition yet. It fills in sample phrases.
 - Text → Sign only knows the signs in our vocabulary.
@@ -67,8 +70,8 @@ mock backend, not in Supabase.
 
 ## Accounts and history (Supabase)
 
-Accounts, sign-in history and conversation history are stored in [Supabase](https://supabase.com)
-when the app finds its keys in a `.env` file. Without that file the app runs as before on the
+Accounts, sign-in history, conversation history and SignSync Connect rooms are stored in
+[Supabase](https://supabase.com) when the app finds its keys in a `.env` file. Without that file the app runs as before on the
 on-device mock, so you can skip this section if you only work on recognition or the UI.
 
 ### Joining the team's Supabase project
@@ -107,9 +110,18 @@ Only one person does this, once per project. Everyone else follows the section a
 4. Copy the **Project URL** and the **anon / publishable key** from **Project Settings → API** and
    share them with the team privately.
 
-The tables are `profiles`, `account_events` (sign-up, sign-in and profile changes),
-`communication_sessions`, `translation_records` and the three `connect_` tables for two-phone rooms. Row
-level security limits each user to their own rows and rooms.
+| Tables | What they hold |
+|---|---|
+| `profiles`, `account_events` | Accounts, and their sign-up, sign-in, sign-out and profile changes |
+| `sign_events` | When a user signed, never which sign |
+| `communication_sessions`, `translation_records` | Each user's conversation history |
+| `connect_rooms`, `connect_members`, `connect_messages`, `connect_invites` | Two-phone rooms and invites |
+
+Row level security limits each user to their own rows and rooms. Administrators can also see accounts
+and their activity, but not conversations.
+
+**When `schema.sql` changes**, the owner of the project runs the whole file again. Teammates who share
+that project don't need to.
 
 To make an admin account, create a normal account in the app, then run this in the SQL Editor:
 
@@ -126,32 +138,55 @@ Nobody can make themselves admin from the app.
   couldn't read it. Make sure the whole `schema.sql` was run, including the `grant` lines at the
   end. Then sign in with that email instead of registering again, or delete the user under
   **Authentication → Users** and register again.
+- **"The database is not fully set up"**: `schema.sql` has changed since it was last run. Run all of it
+  again.
 - **"Confirm your email first"**: **Confirm email** is still on (step 3 above).
 - **The app still uses the demo accounts**: `.env` is missing, is not in the project root next to
   `package.json`, or Expo wasn't restarted with `-c`.
 
 ## SignSync Connect (two-phone conversation)
 
-With SignSync Connect each person can talk from their own phone: one starts a room and gets a six-digit code, the other
-joins with that code (Conversation tab → SignSync Connect, next to Messages / Sign guide).
+Each person talks from their own phone, over the internet. Open it from the **Conversation** tab →
+**SignSync Connect**, and choose whether you will **Sign** or **Speak or type**. It needs the Supabase
+setup above.
 
-With `.env` set, rooms run on Supabase, so two phones can talk over the internet. Run
-[supabase/schema.sql](supabase/schema.sql) again after pulling this; until then, starting a room says
-the database is not fully set up. Test with two phones signed in to two different accounts.
+### Getting two people into a room
+
+One person taps **Start a room**. A room holds two people, and the other one can join in any of these
+ways:
+
+| Where they are | What to do |
+|---|---|
+| Next to you | They tap **Scan QR code** and point the camera at your screen (phones only) |
+| Far away | You send an invite to the email they sign in with, or to someone you have talked with |
+| Either | They type your six-digit code under **Join a room** |
+
+An invite appears **inside the other person's app**, with Join, Later and Decline. They see it straight
+away if the app is open, otherwise the next time they open it. No email or push notification is sent.
+The app answers the same way for an email with no account, so it doesn't reveal who is registered.
+
+### In the conversation
+
+- A signer can use **Sign with camera** or type. The other phone shows the message and can speak it.
+- Speech follows the listener's **Output language** setting: English, Urdu, or both (English first).
+  Typed text is spoken as typed; it isn't translated sentence by sentence.
+- A speaker can type. The microphone fills in a sample sentence, as there is no speech recognition yet.
+- Touch and hold your own message to delete it from both phones.
+
+### Leaving and ending
 
 Pressing Back offers **Leave for now**, which keeps the room open; it is then listed on the SignSync
-Connect screen to continue. **End** closes it for both. A phone that was away at that moment saves it to
-History the next time it opens SignSync Connect.
+Connect screen to continue. **End** closes it for both and saves it to each person's History. A phone
+that was away at that moment saves it the next time it opens SignSync Connect.
 
-- Only the room's two people can read it. Administrators can't.
-- Messages stay in `connect_messages`. A deleted message keeps its row with the words removed.
+Only the room's two people can read it; administrators can't. Messages stay in `connect_messages` after
+a room ends, and a deleted message keeps its row with the words removed.
 
-While a room waits for its second person it shows a **QR code** (for someone standing next to you;
-**Scan QR code** under Join a room, phones only) and **invites** by email or from people you have talked
-with. An invite appears inside the other person's app, when it is open or the next time they open it.
-No email or push notification is sent.
+### Testing it
 
-Without `.env`, rooms use a mock that only connects two tabs of the same browser (`npm run web`).
+Use two phones signed in to two different accounts. On one laptop, use a normal and a private window of
+the browser: two ordinary tabs share one sign-in. Without `.env`, rooms use a mock that only connects
+tabs of the same browser.
 
 ## Code layout
 
@@ -160,6 +195,8 @@ Without `.env`, rooms use a mock that only connects two tabs of the same browser
 - `src/components/ui` is our shared UI kit.
 - `src/services/api` is the data layer: mock adapters in `mock/`, Supabase adapters in `supabase/`.
 - `src/services/supabase/client.ts` creates the Supabase client from `.env`.
+- `src/services/rooms` keeps track of SignSync Connect invites and rooms not yet saved to history. Its
+  screens are `Room*Screen.tsx` in `src/screens/preview`.
 - `supabase/schema.sql` is the database schema to run in the Supabase SQL Editor.
 - `src/services/recognition` talks to the recognition server.
 - `src/i18n` has the English and Urdu strings.
