@@ -84,11 +84,16 @@ export function PreviewProvider({ children }: { children: React.ReactNode }) {
       // a hearing person, so a deliberate tap always speaks.
       if (options?.auto && !prefs.audioFeedback) return;
       setIsSpeaking(true);
-      Speech.speak(text, {
-        language: isUrduText(text) ? 'ur-PK' : 'en-US',
-        onDone: () => setIsSpeaking(false),
-        onStopped: () => setIsSpeaking(false),
-        onError: () => setIsSpeaking(false),
+      // Each line gets the voice of its own script; the speech engine says them one after another.
+      const lines = text.split('\n').filter((line) => line.trim());
+      lines.forEach((line, i) => {
+        const done = i === lines.length - 1 ? () => setIsSpeaking(false) : undefined;
+        Speech.speak(line, {
+          language: isUrduText(line) ? 'ur-PK' : 'en-US',
+          onDone: done,
+          onStopped: () => setIsSpeaking(false),
+          onError: done,
+        });
       });
     },
     [prefs.audioFeedback]

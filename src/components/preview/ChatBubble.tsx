@@ -80,11 +80,12 @@ export function ChatBubble({ signer, align, label, textEn, textUr, at, outputLan
   );
 }
 
-/** The text a bubble shows, for "Speak aloud": Urdu when shown, otherwise English. */
+/** The text a bubble shows, for "Speak aloud": every language shown. */
 export function spokenText(outputLanguage: OutputLanguage, textEn: string, textUr: string): string {
   if (textEn === textUr) return textEn;
   const lines = linesFor(outputLanguage, textEn, textUr);
-  return lines.ur ?? lines.en ?? textEn;
+  // One line per language: speakText says each in its own voice, English first.
+  return [lines.en, lines.ur].filter(Boolean).join('\n');
 }
 
 const styles = themedStyles(() => ({
