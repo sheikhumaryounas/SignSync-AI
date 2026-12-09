@@ -1,26 +1,17 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { RootStackParamList, UserRole } from '../../types';
+import { RootStackParamList } from '../../types';
 import { palette, spacing, useDirection, themedStyles, weight } from '../../theme';
-import { AppText, Button, Chip, Input, Notice, Screen } from '../../components/ui';
+import { AppText, Button, Input, Notice, Screen } from '../../components/ui';
 import { LanguageToggle } from '../../components/LanguageToggle';
 import { useAuth } from '../../context/AuthContext';
 import { useFeedback } from '../../context/FeedbackContext';
 import { apiErrorText, StringKey, useI18n } from '../../i18n';
 import { ApiError, EMAIL_MAX_LENGTH, PASSWORD_MAX_LENGTH, validateIdentifier } from '../../services/api';
-import { DEMO_ACCOUNTS, DEMO_PASSWORD } from '../../services/api/mock/authMock';
 import { AuthHeader } from './AuthHeader';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Login'>;
-
-// Admin is not a demo chip: an admin types their own email and password and uses
-// "Sign in as admin", which only lets an account with the admin role through.
-const demoRoles: { role: UserRole; label: string }[] = [
-  { role: 'deaf_mute', label: 'Deaf' },
-  { role: 'blind_hearing', label: 'Blind' },
-  { role: 'normal', label: 'Hearing' },
-];
 
 export default function LoginScreen({ navigation }: Props) {
   const { t } = useI18n();
@@ -62,16 +53,6 @@ export default function LoginScreen({ navigation }: Props) {
     setPasswordError(pwMissing ? t('error.password_required') : undefined);
     setFormError(undefined);
     if (!emailCode && !pwMissing) signIn(email, password, as);
-  };
-
-  const demoSignIn = (role: UserRole) => {
-    const demo = DEMO_ACCOUNTS[role];
-    setEmail(demo.email);
-    setPassword(DEMO_PASSWORD);
-    setEmailError(undefined);
-    setPasswordError(undefined);
-    setFormError(undefined);
-    signIn(demo.email, DEMO_PASSWORD);
   };
 
   return (
@@ -143,19 +124,6 @@ export default function LoginScreen({ navigation }: Props) {
           </AppText>
         </Pressable>
       </View>
-
-      {__DEV__ ? (
-        <View style={styles.demo}>
-          <AppText variant="label" align="center">
-            {t('login.demo')}
-          </AppText>
-          <View style={styles.demoRow}>
-            {demoRoles.map((d) => (
-              <Chip key={d.role} label={d.label} onPress={() => demoSignIn(d.role)} />
-            ))}
-          </View>
-        </View>
-      ) : null}
     </Screen>
   );
 }
@@ -165,6 +133,4 @@ const styles = themedStyles(() => ({
   title: { gap: spacing.xs, marginTop: spacing.sm },
   link: { ...weight.semibold },
   footer: { justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap' },
-  demo: { marginTop: 'auto', gap: spacing.sm, paddingTop: spacing.lg, borderTopWidth: 1, borderTopColor: palette.line2 },
-  demoRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, justifyContent: 'center' },
 }));

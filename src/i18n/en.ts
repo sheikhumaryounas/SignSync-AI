@@ -24,7 +24,6 @@ export const en = {
   'login.asAdmin': 'Sign in as admin',
   'login.footer': 'New to SignSync?',
   'login.footerLink': 'Sign up',
-  'login.demo': 'Demo accounts · development only',
 
   'register.step': 'Step {n} of 2',
   'register.title1': 'Create your account',

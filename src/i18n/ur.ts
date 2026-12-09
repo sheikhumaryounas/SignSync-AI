@@ -26,7 +26,6 @@ export const ur: Record<StringKey, string> = {
   'login.asAdmin': 'بطور ایڈمن سائن اِن',
   'login.footer': 'SignSync پر نئے ہیں؟',
   'login.footerLink': 'سائن اَپ',
-  'login.demo': 'ڈیمو اکاؤنٹس · صرف ڈیولپمنٹ کے لیے',
 
   'register.step': 'مرحلہ {n} از 2',
   'register.title1': 'اپنا اکاؤنٹ بنائیں',
