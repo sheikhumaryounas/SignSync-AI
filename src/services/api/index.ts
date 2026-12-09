@@ -13,6 +13,7 @@ import { supabaseHistory } from './supabase/historySupabase';
 import { RoomsApi } from './rooms';
 import { createMockRooms } from './mock/roomsMock';
 import { supabaseRooms } from './supabase/roomsSupabase';
+import { supabaseAudit, supabaseSettings, supabaseVocabulary } from './supabase/adminSupabase';
 import { isSupabaseConfigured } from '../supabase/client';
 import { ApiError } from './types';
 
@@ -51,7 +52,8 @@ function guarded<T extends object>(adapter: T): T {
 
 // Single entry point for data. Screens call `api.*` and never know which adapter is behind it.
 // Phase D swaps each module from its mock adapter to the HTTP adapter one at a time.
-// Accounts, history and Connect rooms use Supabase when .env holds its URL and key; the rest is still mock.
+// With .env set, accounts, history, Connect rooms, vocabulary, the threshold and the activity log use
+// Supabase. Preferences and model metrics are still mock.
 export const usingSupabase = isSupabaseConfigured;
 
 const authAdapter = usingSupabase ? supabaseAuth : mockAuth;
@@ -71,10 +73,10 @@ export const api: {
   auth: guarded(authAdapter),
   preferences: guarded(mockPreferences),
   history: guarded(usingSupabase ? supabaseHistory : mockHistory),
-  vocabulary: guarded(mockVocabulary),
+  vocabulary: guarded(usingSupabase ? supabaseVocabulary : mockVocabulary),
   metrics: guarded(mockMetrics),
-  audit: guarded(mockAudit),
-  settings: guarded(mockSettings),
+  audit: guarded(usingSupabase ? supabaseAudit : mockAudit),
+  settings: guarded(usingSupabase ? supabaseSettings : mockSettings),
   userActivity: guarded(usingSupabase ? supabaseActivity : mockActivity),
   // subscribe returns its stop function straight away, so it stays outside the async guard.
   rooms: { ...guarded(rooms), subscribe: rooms.subscribe, watchInvites: rooms.watchInvites },

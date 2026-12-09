@@ -6,7 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SignVocabularyItem } from '../../types';
 import { aslSign } from './aslSigns';
 import { logRecognition } from './recognitionLog';
-import { recognitionThreshold, retiredSignIds } from '../api/mock/store';
+import { recognitionThreshold, retiredSignIds } from '../api/recognitionRules';
 import { recordSignEvent } from '../supabase/activity';
 
 const PORT = 8000;

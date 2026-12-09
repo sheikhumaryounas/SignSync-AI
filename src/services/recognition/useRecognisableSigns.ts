@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { SignVocabularyItem } from '../../types';
-import { retiredSignIds } from '../api/mock/store';
+import { retiredSignIds } from '../api/recognitionRules';
 import { ASL_SIGNS } from './aslSigns';
 
 /**

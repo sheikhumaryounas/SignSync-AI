@@ -23,8 +23,7 @@ Some things are still placeholders:
 - Accounts, conversation history and two-phone rooms can be stored in Supabase (see
   [Accounts and history](#accounts-and-history-supabase)). Without Supabase keys they use a mock
   backend that keeps everything on the phone.
-- Settings and the admin screens (apart from the list of accounts under Logs) still use the mock
-  backend. The screens call the same API the real
+- Preferences and the admin's model metrics still use the mock backend. The screens call the same API the real
   backend will have (`src/services/api`), so switching over shouldn't need screen changes.
 - Speech → Sign doesn't do speech recognition yet. It fills in sample phrases.
 - Text → Sign only knows the signs in our vocabulary.
@@ -116,9 +115,12 @@ Only one person does this, once per project. Everyone else follows the section a
 | `sign_events` | When a user signed, never which sign |
 | `communication_sessions`, `translation_records` | Each user's conversation history |
 | `connect_rooms`, `connect_members`, `connect_messages`, `connect_invites` | Two-phone rooms and invites |
+| `gesture_vocabulary`, `dataset_samples` | The admin's sign list and reference clip details (the videos stay on the device) |
+| `system_settings`, `audit_log` | The confidence threshold, and the admin activity log |
 
-Row level security limits each user to their own rows and rooms. Administrators can also see accounts
-and their activity, but not conversations.
+Row level security limits each user to their own rows and rooms. Everyone reads the sign list and the
+threshold, so an admin's change applies on every phone; only administrators change them. Administrators
+can also see accounts and their activity, but not conversations.
 
 **When `schema.sql` changes**, the owner of the project runs the whole file again. Teammates who share
 that project don't need to.

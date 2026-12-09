@@ -2,6 +2,7 @@
 // token → user lookup the backend will do from the JWT.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { UserRole } from '../../../types';
+import { supabase } from '../../supabase/client';
 import { ApiError } from '../types';
 
 export const ACCOUNTS_KEY = 'signsync.mock.accounts.v1';
@@ -127,6 +128,13 @@ export interface StoredAudit {
  * a failed log write must not break sign-in or an admin action.
  */
 export async function writeAudit(actorId: string, action: string, entity: string, entityId: string, details?: Record<string, unknown>) {
+  // Account events are already in account_events; the database logs vocabulary and settings
+  // changes itself and ignores anything else it does not accept from the app.
+  if (supabase && !USER_ACTIONS.has(action)) {
+    supabase
+      .rpc('log_event', { p_action: action, p_entity: entity, p_entity_id: entityId, p_details: details ?? {} })
+      .then(undefined, () => undefined);
+  }
   try {
     const log = (await readJson<StoredAudit[]>(AUDIT_KEY)) ?? [];
     log.unshift({ id: newId('aud'), actorId, action, entity, entityId, details, at: new Date().toISOString() });

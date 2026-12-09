@@ -700,3 +700,245 @@ begin
   end if;
 end;
 $$;
+
+-- ---------------------------------------------------------------------------
+-- Admin data: sign vocabulary and dataset (EUC9), the confidence threshold (EUC3) and the
+-- activity log. Everyone signed in reads the vocabulary and the threshold, because they decide
+-- what recognition accepts; only administrators change them.
+-- ---------------------------------------------------------------------------
+
+create table if not exists public.gesture_vocabulary (
+  id                 text primary key default ('voc_' || replace(gen_random_uuid()::text, '-', '')),
+  name_en            text not null check (trim(name_en) <> ''),
+  name_ur            text not null check (trim(name_ur) <> ''),
+  category           text not null
+                     check (category in ('greetings', 'daily', 'medical', 'emergency', 'questions', 'feelings', 'numbers')),
+  gesture_type       text not null check (gesture_type in ('single_hand', 'two_hand', 'body')),
+  status             text not null default 'training' check (status in ('active', 'training', 'retired')),
+  clip_count         integer not null default 0,
+  retrain_queued_at  timestamptz,
+  updated_at         timestamptz not null default now()
+);
+-- EUC9 alt-flow 4.1: one sign per English name, whatever its capitals and spacing.
+create unique index if not exists gesture_vocabulary_name_idx
+  on public.gesture_vocabulary (lower(regexp_replace(trim(name_en), '\s+', ' ', 'g')));
+
+-- A reference clip's details. The video file itself stays on the device that added it.
+create table if not exists public.dataset_samples (
+  id                uuid primary key default gen_random_uuid(),
+  vocab_id          text not null references public.gesture_vocabulary (id) on delete cascade,
+  file_name         text not null,
+  size_bytes        bigint not null check (size_bytes between 0 and 52428800),
+  mime_type         text not null,
+  source            text not null check (source in ('project', 'public_dataset')),
+  consent_recorded  boolean not null,
+  file_uri          text,
+  uploaded_at       timestamptz not null default now(),
+  -- SRS 1.5.6: clips recorded from people need their consent.
+  check (source <> 'project' or consent_recorded)
+);
+
+-- One row. Absent until an administrator sets a threshold; recognition then uses the server's own.
+create table if not exists public.system_settings (
+  id              integer primary key default 1 check (id = 1),
+  min_confidence  real not null check (min_confidence between 0.299 and 0.951),
+  updated_at      timestamptz not null default now(),
+  updated_by      text
+);
+
+create table if not exists public.audit_log (
+  id          bigint generated always as identity primary key,
+  actor_id    uuid references auth.users (id) on delete set null,
+  action      text not null,
+  entity      text not null default '',
+  entity_id   text not null default '',
+  details     jsonb not null default '{}',
+  created_at  timestamptz not null default now()
+);
+create index if not exists audit_log_time_idx on public.audit_log (created_at desc);
+
+alter table public.gesture_vocabulary enable row level security;
+alter table public.dataset_samples enable row level security;
+alter table public.system_settings enable row level security;
+alter table public.audit_log enable row level security;
+
+drop policy if exists "vocabulary: everyone reads" on public.gesture_vocabulary;
+create policy "vocabulary: everyone reads" on public.gesture_vocabulary
+  for select to authenticated using (true);
+drop policy if exists "vocabulary: admins add" on public.gesture_vocabulary;
+create policy "vocabulary: admins add" on public.gesture_vocabulary
+  for insert to authenticated with check (public.is_admin());
+drop policy if exists "vocabulary: admins change" on public.gesture_vocabulary;
+create policy "vocabulary: admins change" on public.gesture_vocabulary
+  for update to authenticated using (public.is_admin()) with check (public.is_admin());
+
+drop policy if exists "samples: admins read" on public.dataset_samples;
+create policy "samples: admins read" on public.dataset_samples
+  for select to authenticated using (public.is_admin());
+drop policy if exists "samples: admins add" on public.dataset_samples;
+create policy "samples: admins add" on public.dataset_samples
+  for insert to authenticated with check (public.is_admin());
+
+drop policy if exists "settings: everyone reads" on public.system_settings;
+create policy "settings: everyone reads" on public.system_settings
+  for select to authenticated using (true);
+drop policy if exists "settings: admins add" on public.system_settings;
+create policy "settings: admins add" on public.system_settings
+  for insert to authenticated with check (public.is_admin());
+drop policy if exists "settings: admins change" on public.system_settings;
+create policy "settings: admins change" on public.system_settings
+  for update to authenticated using (public.is_admin()) with check (public.is_admin());
+
+-- The log can be read by administrators and written only by the triggers and function below.
+drop policy if exists "audit_log: admins read" on public.audit_log;
+create policy "audit_log: admins read" on public.audit_log
+  for select to authenticated using (public.is_admin());
+
+-- EUC9 business rule 3: every change records who made it and when. Triggers, so a change cannot
+-- be made without its log entry.
+create or replace function public.log_vocabulary_change()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  what text;
+begin
+  if tg_op = 'INSERT' then
+    what := 'vocab_create';
+  elsif new.status <> old.status then
+    what := 'vocab_' || new.status;
+  elsif new.retrain_queued_at is distinct from old.retrain_queued_at then
+    what := 'vocab_queued';
+  elsif (new.name_en, new.name_ur, new.category, new.gesture_type)
+        is distinct from (old.name_en, old.name_ur, old.category, old.gesture_type) then
+    what := 'vocab_update';
+  else
+    return new;
+  end if;
+  -- auth.uid() is null when this file adds the first signs from the SQL Editor: not an admin action.
+  if auth.uid() is not null then
+    insert into public.audit_log (actor_id, action, entity, entity_id, details)
+    values (auth.uid(), what, 'gesture_vocabulary', new.id,
+            jsonb_build_object('nameEn', new.name_en, 'nameUr', new.name_ur));
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists vocabulary_audit on public.gesture_vocabulary;
+create trigger vocabulary_audit after insert or update on public.gesture_vocabulary
+  for each row execute function public.log_vocabulary_change();
+
+create or replace function public.after_sample_added()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.gesture_vocabulary
+     set clip_count = clip_count + 1, updated_at = new.uploaded_at
+   where id = new.vocab_id;
+  insert into public.audit_log (actor_id, action, entity, entity_id, details)
+  values (auth.uid(), 'sample_add', 'dataset_samples', new.id::text,
+          jsonb_build_object('vocabId', new.vocab_id, 'fileName', new.file_name));
+  return new;
+end;
+$$;
+drop trigger if exists sample_added on public.dataset_samples;
+create trigger sample_added after insert on public.dataset_samples
+  for each row execute function public.after_sample_added();
+
+-- Stamps who changed the threshold and logs the old and new value.
+create or replace function public.stamp_settings()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  before_value real := 0.5;
+begin
+  if tg_op = 'UPDATE' then
+    before_value := old.min_confidence;
+  end if;
+  new.updated_at := now();
+  new.updated_by := (select name from public.profiles where id = auth.uid());
+  insert into public.audit_log (actor_id, action, entity, entity_id, details)
+  values (auth.uid(), 'settings_update', 'system_settings', 'minConfidence',
+          jsonb_build_object('from', before_value, 'to', new.min_confidence));
+  return new;
+end;
+$$;
+drop trigger if exists settings_stamp on public.system_settings;
+create trigger settings_stamp before insert or update on public.system_settings
+  for each row execute function public.stamp_settings();
+
+-- Events the app itself reports. Signed-out visitors can report sign-in problems only, and no
+-- more than 20 an hour for one email, so the log cannot be flooded through this.
+create or replace function public.log_event(p_action text, p_entity text, p_entity_id text, p_details jsonb)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  uid uuid := auth.uid();
+  actor uuid := auth.uid();
+begin
+  if p_action in ('login_failed', 'login_locked', 'login_blocked') then
+    if (select count(*) from public.audit_log
+         where action = p_action and entity_id = left(p_entity_id, 254)
+           and created_at > now() - interval '1 hour') >= 20 then
+      return;
+    end if;
+  elsif uid is null then
+    return;
+  elsif p_action in ('metrics_view', 'flag_resolve', 'results_publish', 'results_update') then
+    if not public.is_admin() then return; end if;
+  elsif p_action = 'repeated_failures' then
+    actor := null;  -- Recognition trouble is reported without saying who had it.
+  elsif p_action not in ('access_denied', 'history_corrupt') then
+    return;
+  end if;
+  if length(coalesce(p_details, '{}')::text) > 2000 then return; end if;
+  insert into public.audit_log (actor_id, action, entity, entity_id, details)
+  values (actor, p_action, left(p_entity, 100), left(p_entity_id, 254), coalesce(p_details, '{}'));
+end;
+$$;
+
+revoke all on function public.log_vocabulary_change() from public, anon, authenticated;
+revoke all on function public.after_sample_added() from public, anon, authenticated;
+revoke all on function public.stamp_settings() from public, anon, authenticated;
+revoke all on function public.log_event(text, text, text, jsonb) from public;
+grant execute on function public.log_event(text, text, text, jsonb) to anon, authenticated;
+grant select, insert, update on public.gesture_vocabulary to authenticated;
+grant select, insert on public.dataset_samples to authenticated;
+grant select, insert, update on public.system_settings to authenticated;
+grant select on public.audit_log to authenticated;
+
+-- The 20 signs the deployed model recognises (src/services/recognition/aslSigns.ts). Running this
+-- file again leaves an administrator's changes alone.
+insert into public.gesture_vocabulary (id, name_en, name_ur, category, gesture_type, status) values
+  ('asl_bye', 'Bye', 'خدا حافظ', 'greetings', 'single_hand', 'active'),
+  ('asl_callonphone', 'Call on phone', 'فون کرنا', 'daily', 'single_hand', 'active'),
+  ('asl_drink', 'Drink', 'پینا', 'daily', 'single_hand', 'active'),
+  ('asl_fine', 'Fine', 'ٹھیک', 'feelings', 'single_hand', 'active'),
+  ('asl_happy', 'Happy', 'خوش', 'feelings', 'single_hand', 'active'),
+  ('asl_hello', 'Hello', 'ہیلو', 'greetings', 'single_hand', 'active'),
+  ('asl_home', 'Home', 'گھر', 'daily', 'single_hand', 'active'),
+  ('asl_hungry', 'Hungry', 'بھوک', 'daily', 'single_hand', 'active'),
+  ('asl_no', 'No', 'نہیں', 'questions', 'single_hand', 'active'),
+  ('asl_please', 'Please', 'براہ کرم', 'greetings', 'single_hand', 'active'),
+  ('asl_sad', 'Sad', 'اداس', 'feelings', 'two_hand', 'active'),
+  ('asl_see', 'See', 'دیکھنا', 'daily', 'single_hand', 'active'),
+  ('asl_sick', 'Sick', 'بیمار', 'medical', 'single_hand', 'active'),
+  ('asl_sleep', 'Sleep', 'سونا', 'daily', 'single_hand', 'active'),
+  ('asl_thankyou', 'Thank you', 'شکریہ', 'greetings', 'single_hand', 'active'),
+  ('asl_time', 'Time', 'وقت', 'questions', 'two_hand', 'active'),
+  ('asl_wait', 'Wait', 'انتظار', 'daily', 'two_hand', 'active'),
+  ('asl_water', 'Water', 'پانی', 'daily', 'single_hand', 'active'),
+  ('asl_where', 'Where', 'کہاں', 'questions', 'single_hand', 'active'),
+  ('asl_yes', 'Yes', 'ہاں', 'questions', 'single_hand', 'active')
+on conflict do nothing;
