@@ -37,6 +37,8 @@ export type ValidationCode =
   | 'password_long'
   | 'password_weak'
   | 'password_spaces'
+  | 'password_confirm_required'
+  | 'password_mismatch'
   | 'name_required'
   | 'name_short'
   | 'name_long'
@@ -56,6 +58,8 @@ export const validationMessages: Record<ValidationCode, string> = {
   password_long: `Password must be ${PASSWORD_MAX_LENGTH} characters or fewer.`,
   password_weak: 'Password must include at least one letter and one number.',
   password_spaces: 'Password cannot start or end with a space.',
+  password_confirm_required: 'Enter your password again.',
+  password_mismatch: 'Passwords do not match.',
   name_required: 'Enter your full name.',
   name_short: `Name must be at least ${NAME_MIN_LENGTH} characters.`,
   name_long: `Name must be ${NAME_MAX_LENGTH} characters or fewer.`,
@@ -180,6 +184,13 @@ export function validatePassword(password: string): ValidationCode | null {
   if (password.length > PASSWORD_MAX_LENGTH) return 'password_long';
   if (password !== password.trim()) return 'password_spaces';
   if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) return 'password_weak';
+  return null;
+}
+
+// The second copy typed on sign-up. Compared exactly: a space or a capital letter counts.
+export function validatePasswordConfirm(password: string, confirm: string): ValidationCode | null {
+  if (!confirm) return 'password_confirm_required';
+  if (confirm !== password) return 'password_mismatch';
   return null;
 }
 

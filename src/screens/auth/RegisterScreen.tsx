@@ -18,6 +18,7 @@ import {
   validateEmail,
   validateName,
   validatePassword,
+  validatePasswordConfirm,
   validatePhone,
 } from '../../services/api';
 import { AuthHeader } from './AuthHeader';
@@ -42,9 +43,11 @@ export default function RegisterScreen({ navigation }: Props) {
   // Optional: SRS 3.2.1 lets an account be reached by email or phone.
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  // The password typed a second time; only checked here, never sent.
+  const [confirm, setConfirm] = useState('');
   const [role, setRole] = useState<SelfRegisterRole>('deaf_mute');
   const [outputLanguage, setOutputLanguage] = useState<OutputLanguage>('bilingual');
-  const [errors, setErrors] = useState<{ name?: string; email?: string; phone?: string; password?: string; submit?: string }>({});
+  const [errors, setErrors] = useState<{ name?: string; email?: string; phone?: string; password?: string; confirm?: string; submit?: string }>({});
   const [emailTaken, setEmailTaken] = useState(false);
   // A likely typo in the email domain, and the email the person was already warned about.
   const [emailSuggestion, setEmailSuggestion] = useState<string | null>(null);
@@ -69,10 +72,11 @@ export default function RegisterScreen({ navigation }: Props) {
       email: msg(validateEmail(email)),
       phone: phone.trim() ? msg(validatePhone(phone)) : undefined,
       password: msg(validatePassword(password)),
+      confirm: msg(validatePasswordConfirm(password, confirm)),
     };
     setErrors(next);
     setEmailTaken(false);
-    if (next.name || next.email || next.phone || next.password) return;
+    if (next.name || next.email || next.phone || next.password || next.confirm) return;
     // A likely typo stops Continue once; pressing again keeps the email as typed.
     const suggestion = suggestEmail(email);
     if (suggestion && warnedEmail !== email) {
@@ -229,15 +233,15 @@ export default function RegisterScreen({ navigation }: Props) {
             value={password}
             onChangeText={(v) => {
               setPassword(v);
-              setErrors((e) => ({ ...e, password: undefined }));
+              // A changed password makes an old "do not match" out of date.
+              setErrors((e) => ({ ...e, password: undefined, confirm: undefined }));
             }}
             error={errors.password}
             autoComplete="new-password"
             textContentType="newPassword"
             autoCorrect={false}
             maxLength={PASSWORD_MAX_LENGTH}
-            returnKeyType="done"
-            onSubmitEditing={onContinue}
+            returnKeyType="next"
           />
           {password && !errors.password ? (
             <View style={styles.gapSm} accessibilityLiveRegion="polite">
@@ -252,6 +256,29 @@ export default function RegisterScreen({ navigation }: Props) {
             </View>
           ) : null}
         </View>
+        <Input
+          label={t('register.confirmPassword')}
+          icon="lock-closed-outline"
+          password
+          value={confirm}
+          onChangeText={(v) => {
+            setConfirm(v);
+            setErrors((e) => ({ ...e, confirm: undefined }));
+          }}
+          onBlur={() => {
+            if (confirm) setErrors((e) => ({ ...e, confirm: msg(validatePasswordConfirm(password, confirm)) }));
+          }}
+          error={errors.confirm}
+          hint={confirm && confirm === password ? t('register.passwordsMatch') : undefined}
+          hintTone="success"
+          autoComplete="new-password"
+          textContentType="newPassword"
+          autoCorrect={false}
+          autoCapitalize="none"
+          maxLength={PASSWORD_MAX_LENGTH}
+          returnKeyType="done"
+          onSubmitEditing={onContinue}
+        />
       </Screen>
     );
   }

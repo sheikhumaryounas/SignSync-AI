@@ -83,7 +83,7 @@ export const api: {
 };
 
 export * from './types';
-export { suggestEmail, validateEmail, validatePassword, validateName, validatePhone, validateIdentifier, normalizePhone, isEmailIdentifier, passwordStrength, PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH, NAME_MAX_LENGTH, EMAIL_MAX_LENGTH } from './auth';
+export { suggestEmail, validateEmail, validatePassword, validatePasswordConfirm, validateName, validatePhone, validateIdentifier, normalizePhone, isEmailIdentifier, passwordStrength, PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH, NAME_MAX_LENGTH, EMAIL_MAX_LENGTH } from './auth';
 export type { ValidationCode } from './auth';
 export { hasFeedbackChannel, defaultSettingsFor, sameSettings } from './preferences';
 export { HISTORY_PAGE_SIZE } from './history';
