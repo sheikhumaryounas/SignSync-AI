@@ -3,7 +3,7 @@ import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { palette, radius, shadow, spacing, themedStyles, weight } from '../../theme';
-import { AppText, Card, Chip, EmptyState, FadeIn, Input, Notice, SegmentedControl, Stagger, StatusPill, usePullRefresh } from '../../components/ui';
+import { AppText, Card, Chip, EmptyState, FadeIn, InfoButton, InfoText, Input, Notice, SegmentedControl, Stagger, StatusPill, useInfo, usePullRefresh } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
 import { apiErrorText, StringKey, useI18n } from '../../i18n';
 import { api, VocabEntry, VocabStatus } from '../../services/api';
@@ -16,6 +16,7 @@ export default function VocabularyScreen() {
   const { t } = useI18n();
   const [list, setList] = useState<VocabEntry[] | null>(null);
   const [error, setError] = useState<string>();
+  const info = useInfo();
   const [status, setStatus] = useState<VocabStatus>('active');
   const [search, setSearch] = useState('');
   const [sheet, setSheet] = useState<{ open: boolean; entry: VocabEntry | null }>({ open: false, entry: null });
@@ -62,10 +63,13 @@ export default function VocabularyScreen() {
               {t('vocab.title')}
             </AppText>
           </View>
-          {list ? <Chip label={t('vocab.count', { n: list.length })} tone="teal" /> : null}
+          <View style={styles.titleEnd}>
+            {list ? <Chip label={t('vocab.count', { n: list.length })} tone="teal" /> : null}
+            <InfoButton open={info.open} onPress={info.toggle} label={t('vocab.title')} />
+          </View>
         </View>
         {/* What each status means for recognition, so the list is not read as more than it is. */}
-        <AppText variant="caption">{t('vocab.note')}</AppText>
+        {info.open ? <InfoText>{t('vocab.note')}</InfoText> : null}
         <SegmentedControl<VocabStatus>
           accessibilityLabel={t('vocab.title')}
           value={status}
@@ -137,6 +141,7 @@ const styles = themedStyles(() => ({
   root: { flex: 1, backgroundColor: palette.canvas },
   head: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.sm, gap: spacing.md },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  titleEnd: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   list: { paddingHorizontal: spacing.lg, paddingBottom: 96, gap: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   names: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },

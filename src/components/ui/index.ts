@@ -14,6 +14,7 @@ export { CircuitLines } from './CircuitLines';
 export { BrandBand } from './BrandBand';
 export { SectionLabel } from './SectionLabel';
 export { Notice } from './Notice';
+export { InfoButton, InfoText, useInfo } from './InfoTip';
 export { EmptyState } from './EmptyState';
 export { Screen } from './Screen';
 export { IconButton } from './IconButton';

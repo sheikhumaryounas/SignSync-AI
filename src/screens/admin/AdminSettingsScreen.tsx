@@ -2,7 +2,7 @@ import React, { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { palette, spacing, themedStyles, useDirection, weight } from '../../theme';
-import { AppText, Button, Card, IconButton, ListGroup, ListRow, Notice, Screen, Toggle } from '../../components/ui';
+import { AppText, Button, Card, IconButton, InfoButton, InfoText, ListGroup, ListRow, Notice, Screen, Toggle, useInfo } from '../../components/ui';
 import { SignServerSetting } from '../../components/preview/SignServerSetting';
 import { useAuth } from '../../context/AuthContext';
 import { useFeedback } from '../../context/FeedbackContext';
@@ -23,6 +23,7 @@ export default function AdminSettingsScreen() {
   const { row } = useDirection();
   const { isDark, setMode } = useThemeMode();
 
+  const info = useInfo();
   const [saved, setSaved] = useState<SystemSettings | null>(null);
   const [value, setValue] = useState(DEFAULT_MIN_CONFIDENCE);
   const [error, setError] = useState<string>();
@@ -77,10 +78,15 @@ export default function AdminSettingsScreen() {
 
       {/* SRS EUC3 special requirement 2: the confidence threshold is tunable by the administrator. */}
       <Card style={styles.gap}>
-        <AppText variant="label">{t('adminSettings.threshold')}</AppText>
-        <AppText variant="bodySm" color={palette.ink2}>
-          {t('adminSettings.thresholdHint')}
-        </AppText>
+        <View style={[styles.titleRow, row]}>
+          <AppText variant="label">{t('adminSettings.threshold')}</AppText>
+          <InfoButton open={info.open} onPress={info.toggle} label={t('adminSettings.threshold')} />
+        </View>
+        {info.open ? (
+          <InfoText>
+            {t('adminSettings.thresholdHint')} {t('adminSettings.strictNote')}
+          </InfoText>
+        ) : null}
 
         <View style={[styles.stepper, row]}>
           <IconButton icon="remove" tone="outline" onPress={() => nudge(-1)} accessibilityLabel={t('adminSettings.lower')} />
@@ -90,8 +96,6 @@ export default function AdminSettingsScreen() {
           </View>
           <IconButton icon="add" tone="outline" onPress={() => nudge(1)} accessibilityLabel={t('adminSettings.higher')} />
         </View>
-
-        <AppText variant="caption">{t('adminSettings.strictNote')}</AppText>
 
         {error ? <Notice tone="error" message={error} /> : null}
 
@@ -112,9 +116,6 @@ export default function AdminSettingsScreen() {
             {t('adminSettings.lastChanged', { when: whenLabel(saved.updatedAt, t, lang), name: saved.updatedBy })}
           </AppText>
         ) : null}
-        <AppText variant="caption" color={palette.muted}>
-          {t('adminSettings.thisDevice')}
-        </AppText>
       </Card>
 
       {/* The recognition server address: admins test the server, and the recorder sends them here. */}
@@ -134,6 +135,7 @@ export default function AdminSettingsScreen() {
 const styles = themedStyles(() => ({
   content: { gap: spacing.lg },
   gap: { gap: spacing.sm },
+  titleRow: { alignItems: 'center', justifyContent: 'space-between' },
   stepper: { alignItems: 'center', justifyContent: 'space-between', paddingVertical: spacing.xs },
   valueBox: { alignItems: 'center', flex: 1 },
   value: { ...weight.bold, fontSize: 34, lineHeight: 40, color: palette.navyText },
