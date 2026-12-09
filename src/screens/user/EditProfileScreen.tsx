@@ -10,6 +10,7 @@ import { useFeedback } from '../../context/FeedbackContext';
 import { apiErrorText, StringKey, useI18n } from '../../i18n';
 import { ApiError, EMAIL_MAX_LENGTH, NAME_MAX_LENGTH, suggestEmail, validateEmail, validateName } from '../../services/api';
 import { EmailSuggestion } from '../../components/EmailSuggestion';
+import { PhotoCropper } from '../../components/PhotoCropper';
 import { RootStackParamList } from '../../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'EditProfile'>;
@@ -24,6 +25,8 @@ export default function EditProfileScreen({ navigation }: Props) {
   const [email, setEmail] = useState(user?.email ?? '');
   // Photo edits stay local until Save: string = new photo, null = removed.
   const [photo, setPhoto] = useState<string | null>(user?.avatarUrl ?? null);
+  // A picked photo waiting in the round cropper.
+  const [cropping, setCropping] = useState<string | null>(null);
   const [currentPassword, setCurrentPassword] = useState('');
   const [errors, setErrors] = useState<{ name?: string; email?: string; currentPassword?: string }>({});
   const [formError, setFormError] = useState<string>();
@@ -53,19 +56,12 @@ export default function EditProfileScreen({ navigation }: Props) {
   // Changing the sign-in email needs the current password.
   const emailChanged = email.trim().toLowerCase() !== user.email;
 
-  // Opening the photo library needs no permission prompt; the crop keeps it square.
+  // Opening the photo library needs no permission prompt. The system editor only crops in a
+  // square, so the picked photo goes to our own round cropper instead.
   const pickPhoto = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.4,
-      base64: true,
-    });
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
     const asset = result.canceled ? null : result.assets[0];
-    if (!asset) return;
-    // Stored as a data: URI so it survives cache clean-up and works on web too.
-    setPhoto(asset.base64 ? `data:${asset.mimeType ?? 'image/jpeg'};base64,${asset.base64}` : asset.uri);
+    if (asset) setCropping(asset.uri);
   };
 
   const onSave = async () => {
@@ -223,6 +219,15 @@ export default function EditProfileScreen({ navigation }: Props) {
       ) : null}
 
       {formError ? <Notice tone="error" message={formError} /> : null}
+
+      <PhotoCropper
+        uri={cropping}
+        onCancel={() => setCropping(null)}
+        onDone={(uri) => {
+          setPhoto(uri);
+          setCropping(null);
+        }}
+      />
 
       <ConfirmDialog
         visible={!!leaving}
